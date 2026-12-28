@@ -1,0 +1,24 @@
+name: Release APK
+on: workflow_dispatch
+jobs:
+  build:
+    runs-on: ubuntu-latest
+    steps:
+      - uses: actions/checkout@v4
+      - uses: actions/setup-java@v4
+        with: { distribution: temurin, java-version: 17 }
+      - uses: gradle/actions/setup-gradle@v4
+        with: { gradle-version: "8.13" }
+      - name: Build
+        env:
+          KS_B64: ${{ secrets.KS_B64 }}
+          KS_PASS: ${{ secrets.KS_PASS }}
+          KS_ALIAS: ${{ secrets.KS_ALIAS }}
+        run: |
+          if [ -n "$KS_B64" ]; then
+            echo "$KS_B64" | base64 -d > "$RUNNER_TEMP/key.jks"
+            export KS_FILE="$RUNNER_TEMP/key.jks"
+          fi
+          gradle :app:assembleRelease
+      - uses: actions/upload-artifact@v4
+        with: { name: PartsezPlayer, path: app/build/outputs/apk/release/*.apk }
