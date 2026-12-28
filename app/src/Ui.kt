@@ -1,0 +1,171 @@
+package tm.partsez.player
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectTapGestures
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.geometry.Offset
+import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.Path
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+import kotlinx.coroutines.delay
+
+private val Dim = Color(0xFF8A8A8A)
+
+fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
+
+@Composable
+fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: () -> Unit, onAsk: () -> Unit) {
+    var full by remember { mutableStateOf(false) }
+    var queue by remember { mutableStateOf(false) }
+    var tick by remember { mutableIntStateOf(0) }
+    DisposableEffect(player) {
+        val l = object : Player.Listener {
+            override fun onEvents(player: Player, events: Player.Events) { tick++ }
+        }
+        player?.addListener(l)
+        onDispose { player?.removeListener(l) }
+    }
+    LaunchedEffect(player) { while (true) { delay(500); tick++ } }
+    val now = tick // every change redraws the screen
+    val current = player?.currentMediaItem
+    val pos = player?.currentPosition ?: 0L
+    val dur = player?.duration?.takeIf { it > 0 } ?: 1L
+    val part = (pos.toFloat() / dur).coerceIn(0f, 1f)
+    val context = androidx.compose.ui.platform.LocalContext.current
+    LaunchedEffect(current?.mediaId) {
+        Look.accent = accentOf(current?.let { artwork(context, it) })
+    }
+
+    Surface(color = MaterialTheme.colorScheme.background) {
+        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
+            key(now) {} // read here so play state updates while paused
+            if (full && player != null && current != null) {
+                BackHandler { full = false }
+                Box {
+                    FullPlayer(player, current, pos, dur, now, { queue = true }) { full = false }
+                    if (queue) Queue(player, now) { queue = false }
+                }
+                return@Column
+            }
+            Library(player, songs, granted, current, now, onAsk, onChanged, Modifier.weight(1f))
+            if (player != null && current != null) {
+                LinearBar(part)
+                Row(Modifier.background(MaterialTheme.colorScheme.surface).clickable { full = true }
+                    .padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Column(Modifier.weight(1f)) { Title(current) }
+                    Control(if (player.isPlaying) 1 else 0) { toggle(player) }
+                    Control(3) { player.seekToNext() }
+                }
+            }
+        }
+    }
+}
+
+@Composable
+fun Title(s: MediaItem) {
+    Text(s.mediaMetadata.title.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis)
+    Text(s.mediaMetadata.artist.toString(), color = Dim, fontSize = 12.sp, maxLines = 1)
+}
+
+@Composable
+private fun LinearBar(part: Float) {
+    Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outline)) {
+        Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+    }
+}
+
+private fun toggle(p: Player) {
+    if (p.isPlaying) p.pause() else {
+        if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
+        p.play()
+    }
+}
+
+@Composable
+private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: Int, onQueue: () -> Unit, onClose: () -> Unit) {
+    val accent = MaterialTheme.colorScheme.primary
+    var sound by remember { mutableStateOf(false) }
+    if (sound) SoundDialog(p) { sound = false }
+    var lyrics by remember { mutableStateOf(false) }
+    if (lyrics) Lyrics(item.mediaId, pos) { lyrics = false }
+    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            TextButton(onClose) { Text("Yza") }
+            TextButton({ sound = true }) { Text("Ses") }
+            TextButton({ lyrics = true }) { Text("Sözler") }
+            TextButton(onQueue) { Text("Nobat") }
+        }
+        if (!Look.big) Cover(item, Modifier.fillMaxWidth().aspectRatio(1f),
+            { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
+        Spacer(Modifier.height(20.dp))
+        Title(item)
+        val seed = item.mediaId.hashCode()
+        Canvas(Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp).pointerInput(item.mediaId, dur) {
+            detectTapGestures { p.seekTo((it.x / size.width * dur).toLong()) }
+        }) {
+            val step = size.width / 48
+            for (i in 0 until 48) {
+                val h = size.height * (0.25f + kotlin.random.Random(seed + i).nextFloat() * 0.75f)
+                drawRect(if (i < pos * 48 / dur) accent else Color(0xFF3A3A3A),
+                    Offset(i * step, (size.height - h) / 2), Size(step * 0.6f, h))
+            }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
+            Text(time(pos), color = Dim); Text(time(dur), color = Dim)
+        }
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceEvenly) {
+            val big = if (Look.big) 112.dp else 64.dp
+            Control(2, big) { p.seekToPrevious() }
+            Control(if (p.isPlaying) 1 else 0, big) { toggle(p) }
+            Control(3, big) { p.seekToNext() }
+        }
+        Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
+            TextButton({ p.shuffleModeEnabled = !p.shuffleModeEnabled }) {
+                Text("Garyşyk", color = if (p.shuffleModeEnabled) accent else Dim)
+            }
+            TextButton({ p.repeatMode = (p.repeatMode + 1) % 3 }) {
+                Text(listOf("Gaýtalama ýok", "Birini gaýtala", "Hemmesini gaýtala")[p.repeatMode],
+                    color = if (p.repeatMode == 0) Dim else accent)
+            }
+        }
+    }
+}
+
+// 0 play, 1 pause, 2 previous, 3 next
+@Composable
+private fun Control(kind: Int, box: androidx.compose.ui.unit.Dp = 64.dp, onClick: () -> Unit) {
+    val color = MaterialTheme.colorScheme.primary
+    Canvas(Modifier.size(box).clickable(onClick = onClick).padding(box / 3.2f)) {
+        val w = size.width
+        val h = size.height
+        if (kind == 1) {
+            drawRect(color, size = Size(w * 0.32f, h))
+            drawRect(color, Offset(w * 0.68f, 0f), Size(w * 0.32f, h))
+        } else {
+            val left = kind == 2
+            drawPath(Path().apply {
+                moveTo(if (left) w else 0f, 0f)
+                lineTo(if (left) 0f else w, h / 2)
+                lineTo(if (left) w else 0f, h)
+                close()
+            }, color)
+            if (kind > 1) drawRect(color, Offset(if (left) 0f else w - 4.dp.toPx(), 0f), Size(4.dp.toPx(), h))
+        }
+    }
+}

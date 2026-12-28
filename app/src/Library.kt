@@ -1,0 +1,226 @@
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+
+package tm.partsez.player
+
+import androidx.activity.compose.BackHandler
+import androidx.compose.foundation.*
+import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.lazy.LazyColumn
+import androidx.compose.foundation.lazy.items
+import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.text.BasicTextField
+import androidx.compose.material3.*
+import androidx.compose.runtime.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.Modifier
+import androidx.compose.ui.graphics.Color
+import androidx.compose.ui.graphics.RectangleShape
+import androidx.compose.ui.graphics.SolidColor
+import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.unit.dp
+import androidx.compose.ui.unit.sp
+import androidx.media3.common.MediaItem
+import androidx.media3.common.Player
+
+private val tabs = listOf("Aýdymlar", "Albomlar", "Papkalar", "Halanlarym", "Täze", "Soňky diňlenen", "Pleýlistler")
+private val sorts = listOf("Ady", "Aýdymçy", "Sene")
+
+fun sorted(list: List<MediaItem>, mode: Int) = when (mode) {
+    1 -> list.sortedBy { it.mediaMetadata.artist.toString().lowercase() }
+    2 -> list.sortedByDescending { it.mediaMetadata.extras?.getLong("added") ?: 0 }
+    else -> list.sortedBy { it.mediaMetadata.title.toString().lowercase() }
+}
+
+// Nobatda bir aýdym iki gezek bolmaz ýaly, öňkisini aýyryp goşýar
+private fun enqueue(p: Player, s: MediaItem, next: Boolean) {
+    if (p.currentMediaItem?.mediaId == s.mediaId) return
+    for (i in p.mediaItemCount - 1 downTo 0)
+        if (p.getMediaItemAt(i).mediaId == s.mediaId) p.removeMediaItem(i)
+    val at = if (next && p.mediaItemCount > 0) p.currentMediaItemIndex + 1 else p.mediaItemCount
+    p.addMediaItem(at, s)
+    p.prepare()
+}
+
+@Composable
+fun Library(
+    player: Player?, songs: List<MediaItem>, granted: Boolean, current: MediaItem?,
+    tick: Int, onAsk: () -> Unit, onChanged: () -> Unit, modifier: Modifier
+) {
+    val context = LocalContext.current
+    val store = remember { Store(context) }
+    var query by remember { mutableStateOf("") }
+    var tab by remember { mutableIntStateOf(0) }
+    var group by remember { mutableStateOf<String?>(null) }
+    var sort by remember { mutableIntStateOf(store.sort) }
+    var fav by remember { mutableStateOf(store.favorites) }
+    var menu by remember { mutableStateOf<MediaItem?>(null) }
+    val recent = remember(tick) { store.recent }
+    val accent = MaterialTheme.colorScheme.primary
+    var rev by remember { mutableIntStateOf(0) }
+    var selected by remember { mutableStateOf(emptySet<String>()) }
+    var picking by remember { mutableStateOf(emptyList<MediaItem>()) }
+    var naming by remember { mutableStateOf<String?>(null) } // "" täze, ýogsa köne ady
+    var settings by remember { mutableStateOf(false) }
+    val lib = remember(songs, rev) { visible(songs, store) }
+    val playlists = remember(rev) { store.playlists.sorted() }
+    val delete = rememberDeleter { gone ->
+        player?.let { p ->
+            for (i in p.mediaItemCount - 1 downTo 0)
+                if (p.getMediaItemAt(i).mediaId in gone) p.removeMediaItem(i)
+        }
+        selected = emptySet()
+        onChanged()
+    }
+    fun chosen() = lib.filter { it.mediaId in selected }
+
+    val playing = player?.isPlaying == true
+
+    fun groupOf(s: MediaItem) =
+        if (tab == 1) s.mediaMetadata.albumTitle.toString()
+        else s.mediaMetadata.extras?.getString("folder").orEmpty()
+
+    val found = lib.filter {
+        "${it.mediaMetadata.title} ${it.mediaMetadata.artist}".contains(query, true)
+    }
+    val shown = when (tab) {
+        1, 2 -> sorted(found.filter { groupOf(it) == group }, sort)
+        3 -> sorted(found.filter { it.mediaId in fav }, sort)
+        4 -> sorted(found, 2).take(50)
+        5 -> recent.mapNotNull { id -> found.find { it.mediaId == id } }
+        6 -> store.playlist(group.orEmpty()).mapNotNull { id -> found.find { it.mediaId == id } }
+        else -> sorted(found, sort)
+    }
+    val grouped = (tab == 1 || tab == 2 || tab == 6) && group == null
+    if (group != null) BackHandler { group = null }
+    if (selected.isNotEmpty()) BackHandler { selected = emptySet() }
+
+    Column(modifier) {
+        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
+            Text("Kitaphana", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Black)
+            TextButton({ settings = true }) { Text("Sazla") }
+            if (tab < 4) TextButton({ sort = (sort + 1) % 3; store.sort = sort }) { Text(sorts[sort]) }
+        }
+        BasicTextField(
+            query, { query = it }, singleLine = true,
+            textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 16.sp),
+            cursorBrush = SolidColor(accent),
+            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
+                .background(MaterialTheme.colorScheme.surface).padding(14.dp),
+            decorationBox = { if (query.isEmpty()) Text("Gözleg", color = Color.Gray); it() }
+        )
+        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+            tabs.forEachIndexed { i, name ->
+                Text(name, Modifier.clickable { tab = i; group = null; selected = emptySet() }.padding(12.dp),
+                    if (tab == i) accent else Color.Gray)
+            }
+        }
+        group?.let { name ->
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                TextButton({ group = null }) { Text("Yza: $name") }
+                if (tab == 6) {
+                    TextButton({ naming = name }) { Text("Adyny üýtget") }
+                    TextButton({ store.removePlaylist(name); group = null; rev++ }) { Text("Pleýlisti poz") }
+                }
+            }
+        }
+        if (tab == 6 && group == null) TextButton({ naming = "" }) { Text("+ Täze pleýlist") }
+        Box(Modifier.weight(1f).fillMaxWidth()) {
+            if (!granted) Button(onAsk, Modifier.align(Alignment.Center), shape = RectangleShape) {
+                Text("Aýdymlara rugsat ber")
+            } else if (if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty()) else shown.isEmpty())
+                Text("Aýdym ýok", Modifier.align(Alignment.Center), Color.Gray)
+            LazyColumn(Modifier.fillMaxSize()) {
+                if (grouped) items(
+                    if (tab == 6) playlists.map { n ->
+                        val ids = store.playlist(n)
+                        n to found.filter { it.mediaId in ids }
+                    } else found.groupBy { groupOf(it) }.toList().sortedBy { it.first }
+                ) { (name, list) ->
+                    Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
+                        Text(name, Modifier.weight(1f))
+                        Text("${list.size}", color = Color.Gray)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                } else itemsIndexed(shown, key = { _, s -> s.mediaId }) { i, s ->
+                    Row(Modifier.fillMaxWidth().height(64.dp)
+                        .background(if (s.mediaId in selected) Color(0xFF33401A) else Color.Transparent)
+                        .combinedClickable(
+                        enabled = player != null,
+                        onClick = {
+                            if (selected.isEmpty()) player?.run { setMediaItems(shown, i, 0); prepare(); play() }
+                            else selected = if (s.mediaId in selected) selected - s.mediaId
+                                else selected + s.mediaId
+                        },
+                        onLongClick = { menu = s }
+                    ), verticalAlignment = Alignment.CenterVertically) {
+                        Box(Modifier.width(4.dp).fillMaxHeight()
+                            .background(if (s.mediaId == current?.mediaId) accent else Color.Transparent))
+                        if (s.mediaId == current?.mediaId) Box(Modifier.width(48.dp).padding(start = 12.dp)) {
+                            Bars(playing, Modifier)
+                        } else Text("${i + 1}", Modifier.width(48.dp).padding(start = 12.dp), Color.Gray)
+                        Column(Modifier.weight(1f)) { Title(s) }
+                        Text(time(s.mediaMetadata.durationMs ?: 0),
+                            Modifier.padding(horizontal = 12.dp), Color.Gray)
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
+                }
+            }
+        }
+        if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth()
+            .background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState())) {
+            TextButton({ selected = emptySet() }) { Text("✕ ${selected.size}") }
+            TextButton({ picking = chosen() }) { Text("Pleýliste") }
+            TextButton({
+                fav = fav + selected; store.favorites = fav; selected = emptySet()
+            }) { Text("Halanlara") }
+            TextButton({ share(context, chosen()) }) { Text("Paýlaş") }
+            TextButton({ delete(chosen()) }) { Text("Poz") }
+            if (tab == 6) group?.let { name ->
+                TextButton({
+                    store.setPlaylist(name, store.playlist(name) - selected); selected = emptySet(); rev++
+                }) { Text("Pleýlistden aýyr") }
+            }
+        }
+    }
+
+    if (picking.isNotEmpty()) PlaylistPicker(playlists, { picking = emptyList() }) { name ->
+        store.setPlaylist(name, store.playlist(name) + picking.map { it.mediaId })
+        picking = emptyList(); selected = emptySet(); rev++
+    }
+    naming?.let { old ->
+        NameDialog(old, { naming = null }) { new ->
+            if (new !in store.playlists) {
+                store.setPlaylist(new, store.playlist(old))
+                if (old.isNotEmpty()) { store.removePlaylist(old); group = new }
+                rev++
+            }
+            naming = null
+        }
+    }
+    if (settings) Settings(store, songs, { rev++ }) { settings = false }
+
+    menu?.let { s ->
+        AlertDialog(
+            onDismissRequest = { menu = null }, shape = RectangleShape,
+            title = { Text(s.mediaMetadata.title.toString(), maxLines = 2) },
+            confirmButton = { TextButton({ menu = null }) { Text("Ýap") } },
+            text = {
+                Column {
+                    TextButton({ player?.let { enqueue(it, s, true) }; menu = null }) { Text("Indiki çal") }
+                    TextButton({ player?.let { enqueue(it, s, false) }; menu = null }) { Text("Nobata goş") }
+                    TextButton({
+                        fav = if (s.mediaId in fav) fav - s.mediaId else fav + s.mediaId
+                        store.favorites = fav
+                        menu = null
+                    }) { Text(if (s.mediaId in fav) "Halanlarymdan aýyr" else "Halanlaryma goş") }
+                    TextButton({ selected = selected + s.mediaId; menu = null }) { Text("Saýla") }
+                    TextButton({ picking = listOf(s); menu = null }) { Text("Pleýliste goş") }
+                    TextButton({ share(context, listOf(s)); menu = null }) { Text("Paýlaş") }
+                    TextButton({ setRingtone(context, s.requestMetadata.mediaUri!!); menu = null }) { Text("Jaň sazy et") }
+                    TextButton({ delete(listOf(s)); menu = null }) { Text("Telefondan poz") }
+                }
+            }
+        )
+    }
+}
