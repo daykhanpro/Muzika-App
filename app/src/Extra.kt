@@ -65,6 +65,15 @@ Poz|Удалить|Delete
 Tizlik|Скорость|Speed
 Uky taýmeri|Таймер сна|Sleep timer
 Ýagty tema|Светлая тема|Light theme
+Nobata goşuldy|Добавлено в очередь|Added to queue
+Indiki bolup çalnar|Будет играть следующей|Will play next
+Halanlara goşuldy|Добавлено в избранное|Added to favorites
+Halanlardan aýryldy|Удалено из избранного|Removed from favorites
+Pleýliste goşuldy|Добавлено в плейлист|Added to playlist
+Pleýlist pozuldy|Плейлист удалён|Playlist deleted
+Pleýlist pozulsynmy?|Удалить плейлист?|Delete playlist?
+Bu at bilen pleýlist bar|Такой плейлист уже есть|This name already exists
+Hemmesi|Все|All
 AMOLED gara tema|Чёрная тема AMOLED|AMOLED black
 Uly düwmeli režim|Крупные кнопки|Big buttons
 Statistika|Статистика|Statistics
@@ -73,6 +82,8 @@ Gizlenýän papkalar|Скрытые папки|Hidden folders
 Aýdym ýok|Нет песен|No songs
 Faýl saýla|Выбрать файл|Choose file
 """.trim().lines().map { it.split("|") }.associateBy { it[0] }
+
+fun tr(text: String) = words[text]?.get(Look.lang) ?: text
 
 @Composable
 fun Text(
