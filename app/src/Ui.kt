@@ -6,6 +6,8 @@ import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -14,11 +16,11 @@ import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.Path
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
@@ -67,14 +69,20 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
             if (player != null && current != null) {
                 LinearBar(part)
                 Row(Modifier.background(MaterialTheme.colorScheme.surface).clickable { full = true }
-                    .padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
                     Column(Modifier.weight(1f)) { Title(current) }
                     Control(if (player.isPlaying) 1 else 0) { toggle(player) }
+                    Spacer(Modifier.width(12.dp))
                     Control(3) { player.seekToNext() }
                 }
             }
         }
     }
+}
+
+@Composable
+fun Ic(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
+    IconButton(onClick) { Icon(icon, label, tint = tint) }
 }
 
 @Composable
@@ -106,10 +114,10 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
     if (lyrics) Lyrics(item.mediaId, pos) { lyrics = false }
     Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            TextButton(onClose) { Text("Yza") }
-            TextButton({ sound = true }) { Text("Ses") }
-            TextButton({ lyrics = true }) { Text("Sözler") }
-            TextButton(onQueue) { Text("Nobat") }
+            Ic(Ikon.collapse, "Yza", onClick = onClose)
+            Ic(Ikon.equalizer, "Ses") { sound = true }
+            Ic(Ikon.lyrics, "Sözler") { lyrics = true }
+            Ic(Ikon.queue, "Nobat", onClick = onQueue)
         }
         if (!Look.big) Cover(item, Modifier.fillMaxWidth().aspectRatio(1f),
             { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
@@ -129,19 +137,20 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Text(time(pos), color = Dim); Text(time(dur), color = Dim)
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceEvenly) {
+        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
             val big = if (Look.big) 112.dp else 64.dp
             Control(2, big) { p.seekToPrevious() }
             Control(if (p.isPlaying) 1 else 0, big) { toggle(p) }
             Control(3, big) { p.seekToNext() }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            TextButton({ p.shuffleModeEnabled = !p.shuffleModeEnabled }) {
-                Text("Garyşyk", color = if (p.shuffleModeEnabled) accent else Dim)
+            Ic(Ikon.shuffle, "Garyşyk", if (p.shuffleModeEnabled) accent else Dim) {
+                p.shuffleModeEnabled = !p.shuffleModeEnabled
             }
-            TextButton({ p.repeatMode = (p.repeatMode + 1) % 3 }) {
-                Text(listOf("Gaýtalama ýok", "Birini gaýtala", "Hemmesini gaýtala")[p.repeatMode],
-                    color = if (p.repeatMode == 0) Dim else accent)
+            // repeatMode: 0 ýok, 1 birini, 2 hemmesini
+            Ic(if (p.repeatMode == 1) Ikon.repeat_one else Ikon.repeat,
+                "Gaýtalama", if (p.repeatMode == 0) Dim else accent) {
+                p.repeatMode = (p.repeatMode + 1) % 3
             }
         }
     }
@@ -150,22 +159,17 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
 // 0 play, 1 pause, 2 previous, 3 next
 @Composable
 private fun Control(kind: Int, box: androidx.compose.ui.unit.Dp = 64.dp, onClick: () -> Unit) {
-    val color = MaterialTheme.colorScheme.primary
-    Canvas(Modifier.size(box).clickable(onClick = onClick).padding(box / 3.2f)) {
-        val w = size.width
-        val h = size.height
-        if (kind == 1) {
-            drawRect(color, size = Size(w * 0.32f, h))
-            drawRect(color, Offset(w * 0.68f, 0f), Size(w * 0.32f, h))
-        } else {
-            val left = kind == 2
-            drawPath(Path().apply {
-                moveTo(if (left) w else 0f, 0f)
-                lineTo(if (left) 0f else w, h / 2)
-                lineTo(if (left) w else 0f, h)
-                close()
-            }, color)
-            if (kind > 1) drawRect(color, Offset(if (left) 0f else w - 4.dp.toPx(), 0f), Size(4.dp.toPx(), h))
-        }
+    val main = kind < 2
+    val size = if (main) box else box * 0.8f
+    val icon = listOf(Ikon.play, Ikon.pause,
+        Ikon.previous, Ikon.next)[kind]
+    Box(
+        Modifier.size(size).shadow(8.dp, CircleShape)
+            .background(if (main) MaterialTheme.colorScheme.primary else Color(0xFF26272D))
+            .clickable(onClick = onClick),
+        contentAlignment = Alignment.Center
+    ) {
+        Icon(icon, listOf("Çal", "Duruz", "Öňki", "Indiki")[kind],
+            Modifier.size(size * 0.5f), tint = if (main) Color(0xFF15161A) else Color.White)
     }
 }
