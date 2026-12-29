@@ -41,8 +41,7 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
-        val start = if (Store(this).flag("light")) R.style.AppLight else R.style.AppDark
-        setTheme(start)
+        setTheme(startStyle(Store(this).theme))
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val audio = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -51,10 +50,15 @@ class MainActivity : ComponentActivity() {
         Look.amoled = Store(this).flag("amoled")
         Look.big = Store(this).flag("big")
         Look.lang = Store(this).level("lang")
-        Look.light = Store(this).flag("light")
+        Look.theme = Store(this).theme
+        val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
+            android.content.res.Configuration.UI_MODE_NIGHT_YES
+        Look.light = Look.theme == 1 || (Look.theme == 2 && !night)
         Look.favorites = Store(this).favorites
         if (savedInstanceState == null) opened = intent.data
         setContent {
+            val light = Look.theme == 1 || (Look.theme == 2 && !androidx.compose.foundation.isSystemInDarkTheme())
+            SideEffect { Look.light = light }
             var granted by remember { mutableStateOf(has()) }
             var songs by remember { mutableStateOf(emptyList<MediaItem>()) }
             var version by remember { mutableIntStateOf(0) }
@@ -80,7 +84,10 @@ class MainActivity : ComponentActivity() {
                 if (granted && !loaded) return@LaunchedEffect
                 if (c.mediaItemCount == 0) {
                     val store = Store(this@MainActivity)
-                    val list = sorted(visible(songs, store), store.sort)
+                    val byId = songs.associateBy { it.mediaId }
+                    val saved = store.queue.mapNotNull { byId[it] }
+                    val list = if (saved.any { it.mediaId == store.lastId }) saved
+                        else sorted(visible(songs, store), store.sort)
                     val i = list.indexOfFirst { it.mediaId == store.lastId }
                     if (i >= 0) { c.setMediaItems(list, i, store.lastPos); c.prepare() }
                 }
@@ -96,12 +103,11 @@ class MainActivity : ComponentActivity() {
                 c.seekTo(at, 0); c.prepare(); c.play()
                 opened = null
             }
-            LaunchedEffect(Look.light) {
+            LaunchedEffect(Look.light, Look.theme) {
                 val bar = if (Look.light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0)
                 this@MainActivity.enableEdgeToEdge(bar, bar)
                 // Android 12+: indiki açylyşda hem şu tema ulanylýar
-                if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(
-                    if (Look.light) R.style.AppLight else R.style.AppDark)
+                if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(startStyle(Look.theme))
             }
             val colors = if (Look.light) lightColorScheme(
                 // Ak fonda açyk reňk görünmeýär, şonuň üçin garalýar
@@ -121,6 +127,12 @@ class MainActivity : ComponentActivity() {
             )
             MaterialTheme(colorScheme = colors) { App(controller, songs, granted, { version++ }) { ask.launch(perms) } }
         }
+    }
+
+    private fun startStyle(theme: Int) = when (theme) {
+        1 -> R.style.AppLight
+        2 -> R.style.AppSystem
+        else -> R.style.AppDark
     }
 
     override fun onStart() {
