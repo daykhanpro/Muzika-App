@@ -26,7 +26,7 @@ fun Queue(p: Player, tick: Int, onClose: () -> Unit) {
         Column(Modifier.fillMaxWidth().weight(0.75f).background(MaterialTheme.colorScheme.surface)) {
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
                 Text("Nobat (${list.size})", Modifier.weight(1f))
-                TextButton(onClose) { Text("Ýap") }
+                Ic(Ikon.close, "Ýap", onClick = onClose)
             }
             LazyColumn {
                 items(list, key = { it.mediaId }) { s ->
