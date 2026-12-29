@@ -36,6 +36,7 @@ object Look {
     var big by mutableStateOf(false)
     var lang by mutableIntStateOf(0)
     var light by mutableStateOf(false)
+    var loading by mutableStateOf(true)
 }
 
 suspend fun artwork(context: Context, item: MediaItem): Bitmap? = withContext(Dispatchers.IO) {
