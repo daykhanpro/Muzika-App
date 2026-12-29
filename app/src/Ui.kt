@@ -170,6 +170,7 @@ private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Uni
             Ic(Ikon.queue, "Nobat", onClick = onQueue)
         }
     }
+    val badge: @Composable () -> Unit = { SleepBadge { sound = true } }
     val cover: @Composable (Modifier) -> Unit = { m ->
         Box(m.padding(8.dp), Alignment.Center) {
             Cover(item, Modifier.aspectRatio(1f),
@@ -252,10 +253,23 @@ private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Uni
         .padding(horizontal = 20.dp, vertical = 8.dp)) {
         if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
             cover(Modifier.weight(1f).fillMaxHeight())
-            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { top(); controls() }
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { top(); badge(); controls() }
         } else Column(Modifier.fillMaxSize()) {
-            top(); cover(Modifier.weight(1f).fillMaxWidth()); controls()
+            top(); badge(); cover(Modifier.weight(1f).fillMaxWidth()); controls()
         }
+    }
+}
+
+// Uky taýmeri işleýän bolsa pleýerde görünýär
+@Composable
+private fun SleepBadge(onClick: () -> Unit) {
+    if (Sound.sleepAt <= 0 && !Sound.sleepEnd) return
+    var now by remember { mutableLongStateOf(android.os.SystemClock.elapsedRealtime()) }
+    LaunchedEffect(Unit) { while (true) { now = android.os.SystemClock.elapsedRealtime(); delay(500) } }
+    TextButton(onClick, Modifier.fillMaxWidth()) {
+        Icon(Ikon.timer, null, Modifier.size(18.dp))
+        Spacer(Modifier.width(6.dp))
+        Text(if (Sound.sleepEnd) "Aýdym gutarýança" else time((Sound.sleepAt - now).coerceAtLeast(0)))
     }
 }
 
