@@ -26,6 +26,13 @@ class MainActivity : ComponentActivity() {
     private var controller by mutableStateOf<MediaController?>(null)
     private var future: com.google.common.util.concurrent.ListenableFuture<MediaController>? = null
 
+    private var resumed by mutableIntStateOf(0)
+
+    override fun onResume() {
+        super.onResume()
+        resumed++
+    }
+
     private var opened by mutableStateOf<android.net.Uri?>(null)
 
     override fun onNewIntent(intent: android.content.Intent) {
@@ -43,6 +50,7 @@ class MainActivity : ComponentActivity() {
         Look.big = Store(this).flag("big")
         Look.lang = Store(this).level("lang")
         Look.light = Store(this).flag("light")
+        Look.favorites = Store(this).favorites
         if (savedInstanceState == null) opened = intent.data
         setContent {
             var granted by remember { mutableStateOf(has()) }
@@ -54,6 +62,8 @@ class MainActivity : ComponentActivity() {
             val perms = if (Build.VERSION.SDK_INT >= 33)
                 arrayOf(audio, Manifest.permission.POST_NOTIFICATIONS) else arrayOf(audio)
             LaunchedEffect(Unit) { if (!granted) ask.launch(perms) }
+            // Sazlamalardan gaýdyp gelende rugsady täzeden barlaýar
+            LaunchedEffect(resumed) { granted = has() }
             LaunchedEffect(granted, version) {
                 if (granted) {
                     songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
