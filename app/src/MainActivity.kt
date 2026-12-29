@@ -42,6 +42,7 @@ class MainActivity : ComponentActivity() {
         Look.amoled = Store(this).flag("amoled")
         Look.big = Store(this).flag("big")
         Look.lang = Store(this).level("lang")
+        Look.light = Store(this).flag("light")
         if (savedInstanceState == null) opened = intent.data
         setContent {
             var granted by remember { mutableStateOf(has()) }
@@ -75,12 +76,25 @@ class MainActivity : ComponentActivity() {
                 c.prepare(); c.play()
                 opened = null
             }
-            MaterialTheme(colorScheme = darkColorScheme(
-                primary = Look.accent,
+            LaunchedEffect(Look.light) {
+                val bar = if (Look.light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0)
+                this@MainActivity.enableEdgeToEdge(bar, bar)
+            }
+            val colors = if (Look.light) lightColorScheme(
+                // Ak fonda açyk reňk görünmeýär, şonuň üçin garalýar
+                primary = androidx.compose.ui.graphics.lerp(Look.accent, Color.Black, 0.45f),
+                onPrimary = Color.White,
+                background = Color(0xFFF6F6F8), surface = Color.White,
+                surfaceVariant = Color(0xFFE7E8EC), outline = Color(0xFFDADBE0),
+                onBackground = Color(0xFF17181C), onSurface = Color(0xFF17181C)
+            ) else darkColorScheme(
+                primary = Look.accent, onPrimary = Color(0xFF15161A),
                 background = if (Look.amoled) Color.Black else Color(0xFF121212),
-                surface = if (Look.amoled) Color(0xFF0E0E0E) else Color(0xFF1C1C1C), outline = Color(0xFF2E2E2E),
+                surface = if (Look.amoled) Color(0xFF0E0E0E) else Color(0xFF1C1C1C),
+                surfaceVariant = Color(0xFF26272D), outline = Color(0xFF2E2E2E),
                 onBackground = Color(0xFFEDEDED), onSurface = Color(0xFFEDEDED)
-            )) { App(controller, songs, granted, { version++ }) { ask.launch(perms) } }
+            )
+            MaterialTheme(colorScheme = colors) { App(controller, songs, granted, { version++ }) { ask.launch(perms) } }
         }
     }
 
