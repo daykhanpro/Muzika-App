@@ -15,6 +15,7 @@ import androidx.compose.ui.Alignment
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.geometry.Offset
 import androidx.compose.ui.geometry.Size
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.ui.graphics.Color
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.input.pointer.pointerInput
@@ -86,9 +87,12 @@ fun Ic(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme
 }
 
 @Composable
-fun Title(s: MediaItem) {
-    Text(s.mediaMetadata.title.toString(), maxLines = 1, overflow = TextOverflow.Ellipsis)
-    Text(s.mediaMetadata.artist.toString(), color = Dim, fontSize = 12.sp, maxLines = 1)
+fun Title(s: MediaItem, big: Boolean = false, color: Color = Color.Unspecified) {
+    Text(s.mediaMetadata.title.toString(), color = color, maxLines = 1,
+        overflow = TextOverflow.Ellipsis, fontSize = if (big) 24.sp else 16.sp,
+        fontWeight = if (big) FontWeight.Bold else FontWeight.SemiBold)
+    Text(s.mediaMetadata.artist.toString(), color = Dim, fontSize = if (big) 16.sp else 13.sp,
+        maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
 @Composable
@@ -112,7 +116,11 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
     if (sound) SoundDialog(p) { sound = false }
     var lyrics by remember { mutableStateOf(false) }
     if (lyrics) Lyrics(item.mediaId, pos) { lyrics = false }
-    Column(Modifier.fillMaxSize().verticalScroll(rememberScrollState()).padding(20.dp)) {
+    val colors = MaterialTheme.colorScheme
+    val track = colors.outline
+    Column(Modifier.fillMaxSize()
+        .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), colors.background)))
+        .verticalScroll(rememberScrollState()).padding(20.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Ic(Ikon.collapse, "Yza", onClick = onClose)
             Ic(Ikon.equalizer, "Ses") { sound = true }
@@ -122,7 +130,7 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
         if (!Look.big) Cover(item, Modifier.fillMaxWidth().aspectRatio(1f),
             { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
         Spacer(Modifier.height(20.dp))
-        Title(item)
+        Title(item, big = true)
         val seed = item.mediaId.hashCode()
         Canvas(Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp).pointerInput(item.mediaId, dur) {
             detectTapGestures { p.seekTo((it.x / size.width * dur).toLong()) }
@@ -130,7 +138,7 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
             val step = size.width / 48
             for (i in 0 until 48) {
                 val h = size.height * (0.25f + kotlin.random.Random(seed + i).nextFloat() * 0.75f)
-                drawRect(if (i < pos * 48 / dur) accent else Color(0xFF3A3A3A),
+                drawRect(if (i < pos * 48 / dur) accent else track,
                     Offset(i * step, (size.height - h) / 2), Size(step * 0.6f, h))
             }
         }
@@ -165,11 +173,13 @@ private fun Control(kind: Int, box: androidx.compose.ui.unit.Dp = 64.dp, onClick
         Ikon.previous, Ikon.next)[kind]
     Box(
         Modifier.size(size).shadow(8.dp, CircleShape)
-            .background(if (main) MaterialTheme.colorScheme.primary else Color(0xFF26272D))
+            .background(if (main) MaterialTheme.colorScheme.primary
+                else MaterialTheme.colorScheme.surfaceVariant)
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
         Icon(icon, listOf("Çal", "Duruz", "Öňki", "Indiki")[kind],
-            Modifier.size(size * 0.5f), tint = if (main) Color(0xFF15161A) else Color.White)
+            Modifier.size(size * 0.5f), tint = if (main) MaterialTheme.colorScheme.onPrimary
+            else MaterialTheme.colorScheme.onSurface)
     }
 }
