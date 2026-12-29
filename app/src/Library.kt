@@ -43,6 +43,12 @@ import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
+import androidx.compose.foundation.pager.HorizontalPager
+import androidx.compose.foundation.pager.rememberPagerState
+import androidx.compose.foundation.gestures.detectDragGestures
+import androidx.compose.ui.platform.LocalDensity
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 
@@ -99,6 +105,10 @@ fun Library(
     fun say(text: String) =
         android.widget.Toast.makeText(context, tr(text), android.widget.Toast.LENGTH_SHORT).show()
     val scrolls = rememberSaveableStateHolder()
+    val ringtone = rememberRingtone()
+    val pager = rememberPagerState(initialPage = tab) { tabs.size }
+    val scope = rememberCoroutineScope()
+    var order by remember { mutableIntStateOf(0) } // pleýlist tertibi üýtgände
     var sortOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
 
@@ -116,15 +126,29 @@ fun Library(
                 .any { field -> field?.toString()?.contains(query, true) == true }
         }
     }
-    val shown = remember(found, tab, group, sort, fav, recent, rev) { when (tab) {
+    fun listFor(tab: Int, group: String?): List<MediaItem> = when (tab) {
         1, 2 -> sorted(found.filter { groupOf(it) == group }, sort)
         3 -> sorted(found.filter { it.mediaId in fav }, sort)
         4 -> sorted(found, 2).take(50)
         5 -> recent.mapNotNull { id -> found.find { it.mediaId == id } }
         6 -> store.playlist(group.orEmpty()).mapNotNull { id -> found.find { it.mediaId == id } }
         else -> sorted(found, sort)
-    } }
-    val grouped = (tab == 1 || tab == 2 || tab == 6) && group == null
+    }
+    val shown = remember(found, tab, group, sort, fav, recent, rev, order) { listFor(tab, group) }
+    // Bölüm doly çalşandan soň saýlanan topar arassalanýar
+    LaunchedEffect(pager.settledPage) {
+        if (pager.settledPage != tab) { tab = pager.settledPage; group = null; selected = emptySet() }
+    }
+    // Pleýlistde bir aýdymy goňşusy bilen çalyşýar
+    fun move(name: String, id: String, step: Int): Boolean {
+        val ids = store.playlist(name).toMutableList()
+        val seen = ids.filter { x -> found.any { it.mediaId == x } }
+        val other = seen.getOrNull(seen.indexOf(id) + step) ?: return false
+        val a = ids.indexOf(id); val b = ids.indexOf(other)
+        ids[a] = other; ids[b] = id
+        store.setPlaylist(name, ids); order++
+        return true
+    }
     if (group != null) BackHandler { group = null }
     if (selected.isNotEmpty()) BackHandler { selected = emptySet() }
 
@@ -171,17 +195,20 @@ fun Library(
             }
         )
         ScrollableTabRow(
-            selectedTabIndex = tab, edgePadding = 8.dp,
+            selectedTabIndex = pager.currentPage, edgePadding = 8.dp,
             containerColor = Color.Transparent, divider = {}
         ) {
             tabs.forEachIndexed { i, name ->
                 Tab(
-                    selected = tab == i,
-                    onClick = { tab = i; group = null; selected = emptySet() },
+                    selected = pager.currentPage == i,
+                    onClick = {
+                        if (i == tab) { group = null; selected = emptySet() }
+                        scope.launch { pager.animateScrollToPage(i) }
+                    },
                     selectedContentColor = accent, unselectedContentColor = muted(),
                     text = {
                         Text(name, fontSize = 14.sp,
-                            fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)
+                            fontWeight = if (pager.currentPage == i) FontWeight.Bold else FontWeight.Medium)
                     }
                 )
             }
@@ -196,32 +223,27 @@ fun Library(
             }
         }
         if (tab == 6 && group == null) TextButton({ naming = "" }) { Text("+ Täze pleýlist") }
+        HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = selected.isEmpty()) { page ->
+        val own = if (page == tab) group else null
+        val list = remember(found, page, own, sort, fav, recent, rev, order) { listFor(page, own) }
+        val grouped = (page == 1 || page == 2 || page == 6) && own == null
         val groups = when {
             !grouped -> emptyList()
-            tab == 6 -> playlists.map { n ->
+            page == 6 -> playlists.map { n ->
                 val ids = store.playlist(n)
                 n to found.filter { it.mediaId in ids }
             }
-            else -> found.groupBy { groupOf(it) }.toList().sortedBy { it.first }
+            else -> found.groupBy {
+                if (page == 1) it.mediaMetadata.albumTitle.toString()
+                else it.mediaMetadata.extras?.getString("folder").orEmpty()
+            }.toList().sortedBy { it.first }
         }
-        // Çepe ýa saga süýşürip bölüm çalyşmak
-        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
-            var total = 0f
-            detectHorizontalDragGestures(
-                onDragStart = { total = 0f },
-                onDragEnd = {
-                    val next = if (total < -150) tab + 1 else if (total > 150) tab - 1 else tab
-                    if (next != tab && next in tabs.indices && selected.isEmpty()) {
-                        tab = next; group = null
-                    }
-                }
-            ) { _, x -> total += x }
-        }) {
-            scrolls.SaveableStateProvider("$tab/${group.orEmpty()}") {
+        Box(Modifier.fillMaxSize()) {
+            scrolls.SaveableStateProvider("$page/${own.orEmpty()}") {
             val listState = rememberLazyListState()
             val gridState = rememberLazyGridState()
-            val empty = if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty())
-                else shown.isEmpty()
+            val empty = if (grouped) (if (page == 6) playlists.isEmpty() else found.isEmpty())
+                else list.isEmpty()
             if (!granted) Hint("Aýdymlara rugsat gerek",
                 "Telefondaky aýdymlary görkezmek üçin rugsat beriň") {
                 Button(onAsk) { Text("Aýdymlara rugsat ber") }
@@ -233,13 +255,13 @@ fun Library(
             } else if (Look.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
             else if (empty) Hint("Aýdym ýok", when {
                 query.isNotEmpty() -> "Başga söz bilen gözläň"
-                tab == 3 -> "Aýdymyň ⋮ menýusyndan halanlaryňa goşuň"
-                tab == 5 -> "Aýdym diňläň, ol şu ýerde görner"
-                tab == 6 && group == null -> "«+ Täze pleýlist» düwmesine basyň"
-                tab == 6 -> "Aýdymyň ⋮ menýusyndan pleýliste goşuň"
+                page == 3 -> "Aýdymyň ⋮ menýusyndan halanlaryňa goşuň"
+                page == 5 -> "Aýdym diňläň, ol şu ýerde görner"
+                page == 6 && own == null -> "«+ Täze pleýlist» düwmesine basyň"
+                page == 6 -> "Aýdymyň ⋮ menýusyndan pleýliste goşuň"
                 else -> "Telefona MP3 goşuň ýa-da Sazlamalarda süzgüçleri barlaň"
             }) {}
-            if (grouped && tab == 1) LazyVerticalGrid(
+            if (grouped && page == 1) LazyVerticalGrid(
                 GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), gridState,
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
@@ -256,7 +278,7 @@ fun Library(
                 }
             } else LazyColumn(
                 Modifier.fillMaxSize(), listState,
-                contentPadding = PaddingValues(end = if (!grouped && shown.size > 20) 20.dp else 0.dp)
+                contentPadding = PaddingValues(end = if (!grouped && list.size > 20) 20.dp else 0.dp)
             ) {
                 if (grouped) items(groups.size) { index ->
                     val (name, list) = groups[index]
@@ -265,17 +287,17 @@ fun Library(
                         Text("${list.size}", color = muted())
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
-                } else itemsIndexed(shown, key = { _, s -> s.mediaId }) { i, s ->
+                } else itemsIndexed(list, key = { _, s -> s.mediaId }) { i, s ->
                     Row(Modifier.fillMaxWidth().height(rowHeight())
                         .background(if (s.mediaId in selected) accent.copy(alpha = 0.2f) else Color.Transparent)
                         .combinedClickable(
                         enabled = player != null,
                         onClick = {
-                            if (selected.isEmpty()) player?.run { setMediaItems(shown, i, 0); prepare(); play() }
+                            if (selected.isEmpty()) player?.run { setMediaItems(list, i, 0); prepare(); play() }
                             else selected = if (s.mediaId in selected) selected - s.mediaId
                                 else selected + s.mediaId
                         },
-                        onLongClick = { menu = s }
+                        onLongClick = { selected = selected + s.mediaId }
                     ), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(4.dp).fillMaxHeight()
                             .background(if (s.mediaId == current?.mediaId) accent else Color.Transparent))
@@ -292,18 +314,40 @@ fun Library(
                         }
                         Text(time(s.mediaMetadata.durationMs ?: 0),
                             Modifier.padding(start = 12.dp), muted())
+                        if (page == 6 && own != null && query.isEmpty() && selected.isEmpty()) {
+                            val step = with(LocalDensity.current) { rowHeight().toPx() }
+                            val label = tr("Süýşürmek")
+                            Text("≡", Modifier.semantics { contentDescription = label }
+                                .pointerInput(s.mediaId, own) {
+                                    var moved = 0f
+                                    detectDragGestures(onDragStart = { moved = 0f }) { change, drag ->
+                                        change.consume()
+                                        moved += drag.y
+                                        val dir = if (moved > step) 1 else if (moved < -step) -1 else 0
+                                        if (dir != 0) {
+                                            val first = listState.firstVisibleItemIndex
+                                            val offset = listState.firstVisibleItemScrollOffset
+                                            if (move(own, s.mediaId, dir)) {
+                                                listState.requestScrollToItem(first, offset)
+                                                moved -= dir * step
+                                            }
+                                        }
+                                    }
+                                }.padding(horizontal = 12.dp, vertical = 16.dp), muted())
+                        }
                         if (selected.isEmpty()) Ic(Ikon.more, "Menýu", muted()) { menu = s }
                         else Checkbox(s.mediaId in selected, null, Modifier.padding(horizontal = 12.dp))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
             }
-            if (!grouped && shown.size > 20) FastScroll(listState, shown.size) { i ->
-                if ((tab != 0 && tab != 3) || sort == 2) "" else shown.getOrNull(i)?.mediaMetadata
+            if (!grouped && list.size > 20) FastScroll(listState, list.size) { i ->
+                if ((page != 0 && page != 3) || sort == 2) "" else list.getOrNull(i)?.mediaMetadata
                     ?.let { if (sort == 1) it.artist else it.title }
                     ?.toString()?.take(1)?.uppercase().orEmpty()
             }
             }
+        }
         }
         if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState())) {
@@ -394,11 +438,11 @@ fun Library(
                         say(if (s.mediaId in fav) "Halanlara goşuldy" else "Halanlardan aýryldy")
                         menu = null
                     }
-                    MenuItem(Ikon.music, "Saýla") { selected = selected + s.mediaId; menu = null }
+                    MenuItem(Ikon.check, "Saýla") { selected = selected + s.mediaId; menu = null }
                     MenuItem(Ikon.playlist_add, "Pleýliste goş") { picking = listOf(s); menu = null }
                     MenuItem(Ikon.share, "Paýlaş") { share(context, listOf(s)); menu = null }
                     MenuItem(Ikon.ringtone, "Jaň sazy et") {
-                        setRingtone(context, s.requestMetadata.mediaUri!!); menu = null
+                        ringtone(s.requestMetadata.mediaUri!!); menu = null
                     }
                     MenuItem(Ikon.delete, "Telefondan poz") { delete(listOf(s)); menu = null }
                 }
