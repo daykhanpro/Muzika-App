@@ -52,7 +52,7 @@ import androidx.compose.ui.semantics.semantics
 import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 
-private val tabs = listOf("Aýdymlar", "Albomlar", "Papkalar", "Halanlarym", "Täze", "Soňky diňlenen", "Pleýlistler")
+private val tabs = listOf("Aýdymlar", "Albomlar", "Papkalar", "Halanlarym", "Täze", "Soňky diňlenen", "Pleýlistler", "Aydymcylar")
 private val sorts = listOf("Ady", "Aýdymçy", "Sene")
 
 fun sorted(list: List<MediaItem>, mode: Int) = when (mode) {
@@ -117,6 +117,7 @@ fun Library(
 
     fun groupOf(s: MediaItem) =
         if (tab == 1) s.mediaMetadata.albumTitle.toString()
+        else if (tab == 7) s.mediaMetadata.artist.toString()
         else s.mediaMetadata.extras?.getString("folder").orEmpty()
 
     val found = remember(lib, query) {
@@ -127,7 +128,7 @@ fun Library(
         }
     }
     fun listFor(tab: Int, group: String?): List<MediaItem> = when (tab) {
-        1, 2 -> sorted(found.filter { groupOf(it) == group }, sort)
+        1, 2, 7 -> sorted(found.filter { groupOf(it) == group }, sort)
         3 -> sorted(found.filter { it.mediaId in fav }, sort)
         4 -> sorted(found, 2).take(50)
         5 -> recent.mapNotNull { id -> found.find { it.mediaId == id } }
@@ -153,35 +154,14 @@ fun Library(
     if (selected.isNotEmpty()) BackHandler { selected = emptySet() }
 
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (wide) 0.dp else 16.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            androidx.compose.material3.Text(buildAnnotatedString {
-                withStyle(SpanStyle(if (Look.light) Color(0xFF4527A0) else Color(0xFFC6FF00))) { append("Partsez ") }
-                withStyle(SpanStyle(if (Look.light) Color(0xFFD84315) else Color(0xFF00E5FF))) { append("Mp3") }
-            }, Modifier.weight(1f), fontSize = if (wide) 22.sp else 30.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.padding(start = 4.dp, end = 16.dp, top = 8.dp), verticalAlignment = Alignment.CenterVertically) {
             Ic(Ikon.settings, "Sazla") { settings = true }
-            if (tab == 0 || tab == 3 || (tab in 1..2 && group != null)) Box {
-                TextButton({ sortOpen = true }) {
-                    Icon(Ikon.sort, null, Modifier.size(20.dp))
-                    Spacer(Modifier.width(6.dp))
-                    Text(sorts[sort])
-                }
-                DropdownMenu(sortOpen, { sortOpen = false }) {
-                    sorts.forEachIndexed { i, name ->
-                        DropdownMenuItem(
-                            text = { Text(name, color = if (sort == i) accent else Color.Unspecified) },
-                            onClick = { sort = i; store.sort = i; sortOpen = false }
-                        )
-                    }
-                }
-            }
-        }
         BasicTextField(
             query, { query = it }, singleLine = true,
             textStyle = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp),
             cursorBrush = SolidColor(accent),
-            modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
+            modifier = Modifier.weight(1f)
+                .background(MaterialTheme.colorScheme.surface, CircleShape)
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             decorationBox = { field ->
                 Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -194,23 +174,22 @@ fun Library(
                 }
             }
         )
-        ScrollableTabRow(
-            selectedTabIndex = pager.currentPage, edgePadding = 8.dp,
-            containerColor = Color.Transparent, divider = {}
-        ) {
-            tabs.forEachIndexed { i, name ->
-                Tab(
-                    selected = pager.currentPage == i,
-                    onClick = {
-                        if (i == tab) { group = null; selected = emptySet() }
-                        scope.launch { pager.animateScrollToPage(i) }
-                    },
-                    selectedContentColor = accent, unselectedContentColor = muted(),
-                    text = {
-                        Text(name, fontSize = 14.sp,
-                            fontWeight = if (pager.currentPage == i) FontWeight.Bold else FontWeight.Medium)
+        }
+        val go = { i: Int -> group = null; selected = emptySet(); scope.launch { pager.animateScrollToPage(i) }; Unit }
+        if (!wide) Cards(go)
+        Pills(pager.currentPage, go)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp), verticalAlignment = Alignment.CenterVertically) {
+            ShuffleRow(Modifier.weight(1f)) {
+                player?.run { if (shown.isNotEmpty()) { shuffleModeEnabled = true; setMediaItems(shown, shown.indices.random(), 0); prepare(); play() } }
+            }
+            Box {
+                Ic(Ikon.sort, "Tertip") { sortOpen = true }
+                DropdownMenu(sortOpen, { sortOpen = false }) {
+                    sorts.forEachIndexed { i, name ->
+                        DropdownMenuItem(text = { Text(name, color = if (sort == i) accent else Color.Unspecified) },
+                            onClick = { sort = i; store.sort = i; sortOpen = false })
                     }
-                )
+                }
             }
         }
         group?.let { name ->
@@ -226,7 +205,7 @@ fun Library(
         HorizontalPager(pager, Modifier.weight(1f).fillMaxWidth(), userScrollEnabled = selected.isEmpty()) { page ->
         val own = if (page == tab) group else null
         val list = remember(found, page, own, sort, fav, recent, rev, order) { listFor(page, own) }
-        val grouped = (page == 1 || page == 2 || page == 6) && own == null
+        val grouped = (page == 1 || page == 2 || page == 6 || page == 7) && own == null
         val groups = when {
             !grouped -> emptyList()
             page == 6 -> playlists.map { n ->
@@ -235,6 +214,7 @@ fun Library(
             }
             else -> found.groupBy {
                 if (page == 1) it.mediaMetadata.albumTitle.toString()
+                else if (page == 7) it.mediaMetadata.artist.toString()
                 else it.mediaMetadata.extras?.getString("folder").orEmpty()
             }.toList().sortedBy { it.first }
         }
@@ -282,11 +262,11 @@ fun Library(
             ) {
                 if (grouped) items(groups.size) { index ->
                     val (name, list) = groups[index]
-                    Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
+                    if (page == 2) FolderRow(name, list.size) { group = name }
+                    else Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
                         Text(named(name), Modifier.weight(1f), translate = false)
                         Text("${list.size}", color = muted())
                     }
-                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 } else itemsIndexed(list, key = { _, s -> s.mediaId }) { i, s ->
                     Row(Modifier.fillMaxWidth().height(rowHeight())
                         .background(if (s.mediaId in selected) accent.copy(alpha = 0.2f) else Color.Transparent)
