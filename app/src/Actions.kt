@@ -93,14 +93,18 @@ fun rememberDeleter(onDone: (Set<String>) -> Unit): (List<MediaItem>) -> Unit {
 }
 
 @Composable
-fun NameDialog(old: String, onClose: () -> Unit, onSave: (String) -> Unit) {
+fun NameDialog(old: String, taken: List<String>, onClose: () -> Unit, onSave: (String) -> Unit) {
     var name by remember { mutableStateOf(old) }
+    val exists = name.trim() != old && name.trim() in taken
     AlertDialog(
         onDismissRequest = onClose, shape = RectangleShape,
         title = { Text("Pleýlistiň ady") },
-        text = { TextField(name, { name = it }, singleLine = true, shape = RectangleShape) },
+        text = {
+            TextField(name, { name = it }, singleLine = true, isError = exists,
+                supportingText = { if (exists) Text("Bu at bilen pleýlist bar") })
+        },
         confirmButton = {
-            TextButton({ if (name.isNotBlank()) onSave(name.trim()) }) { Text("Ýatda sakla") }
+            TextButton({ if (name.isNotBlank() && !exists) onSave(name.trim()) }) { Text("Ýatda sakla") }
         },
         dismissButton = { TextButton(onClose) { Text("Ýatyr") } }
     )
@@ -109,7 +113,7 @@ fun NameDialog(old: String, onClose: () -> Unit, onSave: (String) -> Unit) {
 @Composable
 fun PlaylistPicker(lists: List<String>, onClose: () -> Unit, onPick: (String) -> Unit) {
     var creating by remember { mutableStateOf(false) }
-    if (creating) NameDialog("", { creating = false }, onPick)
+    if (creating) NameDialog("", lists, { creating = false }, onPick)
     else AlertDialog(
         onDismissRequest = onClose, shape = RectangleShape,
         title = { Text("Haýsy pleýliste?") },
