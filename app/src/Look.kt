@@ -9,6 +9,11 @@ import androidx.compose.foundation.Image
 import androidx.compose.foundation.background
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.layout.*
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.material3.Icon
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
@@ -30,6 +35,7 @@ object Look {
     var amoled by mutableStateOf(false)
     var big by mutableStateOf(false)
     var lang by mutableIntStateOf(0)
+    var light by mutableStateOf(false)
 }
 
 suspend fun artwork(context: Context, item: MediaItem): Bitmap? = withContext(Dispatchers.IO) {
@@ -63,7 +69,7 @@ fun Cover(item: MediaItem, modifier: Modifier, onNext: () -> Unit, onPrevious: (
     val context = LocalContext.current
     val art by produceState<Bitmap?>(null, item.mediaId) { value = null; value = artwork(context, item) }
     val accent = MaterialTheme.colorScheme.primary
-    val box = modifier.background(MaterialTheme.colorScheme.surface).pointerInput(item.mediaId) {
+    val box = modifier.clip(RoundedCornerShape(20.dp)).pointerInput(item.mediaId) {
         var total = 0f
         detectHorizontalDragGestures(
             onDragStart = { total = 0f },
@@ -72,17 +78,40 @@ fun Cover(item: MediaItem, modifier: Modifier, onNext: () -> Unit, onPrevious: (
     }
     val bitmap = art
     if (bitmap != null) Image(bitmap.asImageBitmap(), null, box, contentScale = ContentScale.Crop)
-    else Canvas(box) {
-        val random = kotlin.random.Random(item.mediaId.hashCode())
-        val cell = size.width / 6
-        for (x in 0 until 6) for (y in 0 until 6) {
-            val color = accent.copy(alpha = random.nextFloat() * 0.8f)
-            val at = Offset(x * cell, y * cell)
-            if (random.nextBoolean())
-                drawRect(color, at, androidx.compose.ui.geometry.Size(cell, cell))
-            else drawLine(color, at, at + Offset(cell, cell), 6.dp.toPx())
-        }
+    else Placeholder(box)
+}
+
+// Cover ýok bolsa: ýumşak gradient we nota
+@Composable
+fun Placeholder(modifier: Modifier) {
+    val colors = MaterialTheme.colorScheme
+    Box(
+        modifier.background(Brush.linearGradient(
+            listOf(colors.primary.copy(alpha = 0.55f), colors.surfaceVariant))),
+        contentAlignment = Alignment.Center
+    ) { Icon(Ikon.music, null, Modifier.fillMaxSize(0.4f), colors.onSurface) }
+}
+
+private val thumbs = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 1024) {
+    override fun sizeOf(key: String, value: Bitmap) = value.byteCount
+}
+
+@Composable
+fun Thumb(item: MediaItem, modifier: Modifier, px: Int = 160) {
+    val context = LocalContext.current
+    val key = "${item.mediaId}@$px"
+    val art by produceState<Bitmap?>(thumbs.get(key), key) {
+        value = thumbs.get(key) ?: withContext(Dispatchers.IO) {
+            runCatching {
+                context.contentResolver.loadThumbnail(
+                    item.requestMetadata.mediaUri!!, Size(px, px), null)
+            }.getOrNull()
+        }?.also { thumbs.put(key, it) }
     }
+    val shape = modifier.clip(RoundedCornerShape(12.dp))
+    val bitmap = art
+    if (bitmap != null) Image(bitmap.asImageBitmap(), null, shape, contentScale = ContentScale.Crop)
+    else Placeholder(shape)
 }
 
 @Composable
