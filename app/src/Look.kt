@@ -13,6 +13,8 @@ import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.material3.Icon
 import androidx.compose.ui.Alignment
 import androidx.compose.ui.draw.clip
+import androidx.compose.ui.graphics.graphicsLayer
+import kotlinx.coroutines.launch
 import androidx.compose.ui.graphics.Brush
 import androidx.compose.material3.MaterialTheme
 import androidx.compose.runtime.*
@@ -37,6 +39,7 @@ object Look {
     var lang by mutableIntStateOf(0)
     var light by mutableStateOf(false)
     var loading by mutableStateOf(true)
+    var favorites by mutableStateOf(emptySet<String>())
 }
 
 suspend fun artwork(context: Context, item: MediaItem): Bitmap? = withContext(Dispatchers.IO) {
@@ -70,13 +73,30 @@ fun Cover(item: MediaItem, modifier: Modifier, onNext: () -> Unit, onPrevious: (
     val context = LocalContext.current
     val art by produceState<Bitmap?>(null, item.mediaId) { value = null; value = artwork(context, item) }
     val accent = MaterialTheme.colorScheme.primary
-    val box = modifier.clip(RoundedCornerShape(20.dp)).pointerInput(item.mediaId) {
-        var total = 0f
+    // Cover barmaga eýerip süýşýär
+    val shift = remember(item.mediaId) { Animatable(0f) }
+    val scope = rememberCoroutineScope()
+    val box = modifier.pointerInput(item.mediaId) {
         detectHorizontalDragGestures(
-            onDragStart = { total = 0f },
-            onDragEnd = { if (total < -120) onNext() else if (total > 120) onPrevious() }
-        ) { _, x -> total += x }
-    }
+            onDragEnd = {
+                scope.launch {
+                    val width = size.width.toFloat()
+                    val value = shift.value
+                    if (kotlin.math.abs(value) > width / 4) {
+                        shift.animateTo(if (value < 0) -width else width, tween(150))
+                        if (value < 0) onNext() else onPrevious()
+                        kotlinx.coroutines.delay(150)
+                    }
+                    shift.animateTo(0f)
+                }
+            },
+            onDragCancel = { scope.launch { shift.animateTo(0f) } }
+        ) { _, x -> scope.launch { shift.snapTo(shift.value + x) } }
+    }.graphicsLayer {
+        translationX = shift.value
+        rotationZ = shift.value / size.width * 5f
+        alpha = 1f - (kotlin.math.abs(shift.value) / size.width * 0.6f).coerceAtMost(0.6f)
+    }.clip(RoundedCornerShape(20.dp))
     val bitmap = art
     if (bitmap != null) Image(bitmap.asImageBitmap(), null, box, contentScale = ContentScale.Crop)
     else Placeholder(box)
