@@ -41,6 +41,16 @@ private val Dim = Color(0xFF8A8A8A)
 
 fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
+private fun length(p: Player) = p.duration.takeIf { it > 0 } ?: 1L
+
+// Diňe çagyran pleýer täzeden çyzylýar, bütin ekran däl
+@Composable
+private fun position(p: Player, tick: Int): Long {
+    var pos by remember(p) { mutableLongStateOf(p.currentPosition) }
+    LaunchedEffect(p, tick) { while (true) { pos = p.currentPosition; delay(500) } }
+    return pos
+}
+
 @Composable
 fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: () -> Unit, onAsk: () -> Unit) {
     var full by rememberSaveable { mutableStateOf(false) }
@@ -53,12 +63,8 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
         player?.addListener(l)
         onDispose { player?.removeListener(l) }
     }
-    LaunchedEffect(player) { while (true) { delay(500); tick++ } }
     val now = tick // every change redraws the screen
     val current = player?.currentMediaItem
-    val pos = player?.currentPosition ?: 0L
-    val dur = player?.duration?.takeIf { it > 0 } ?: 1L
-    val part = (pos.toFloat() / dur).coerceIn(0f, 1f)
     val context = androidx.compose.ui.platform.LocalContext.current
     LaunchedEffect(current?.mediaId) {
         Look.accent = accentOf(current?.let { artwork(context, it) })
@@ -68,7 +74,7 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
         Box(Modifier.fillMaxSize().safeDrawingPadding()) {
             Column(Modifier.fillMaxSize()) {
                 Library(player, songs, granted, current, now, onAsk, onChanged, Modifier.weight(1f))
-                if (player != null && current != null) MiniPlayer(player, current, part) { full = true }
+                if (player != null && current != null) MiniPlayer(player, current, now) { full = true }
             }
             AnimatedVisibility(
                 full && player != null && current != null,
@@ -77,7 +83,7 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
                 if (player != null && current != null) {
                     BackHandler { full = false }
                     Surface(color = MaterialTheme.colorScheme.background) {
-                        FullPlayer(player, current, pos, dur, now, { queue = true }) { full = false }
+                        FullPlayer(player, current, now, { queue = true }) { full = false }
                         if (queue) Queue(player, now) { queue = false }
                     }
                 }
@@ -87,7 +93,9 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
 }
 
 @Composable
-private fun MiniPlayer(player: Player, item: MediaItem, part: Float, onOpen: () -> Unit) {
+private fun MiniPlayer(player: Player, item: MediaItem, tick: Int, onOpen: () -> Unit) {
+    val pos = position(player, tick)
+    val part = (pos.toFloat() / length(player)).coerceIn(0f, 1f)
     Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
         LinearBar(part)
         Row(Modifier.clickable(onClick = onOpen).pointerInput(player) {
@@ -118,10 +126,10 @@ fun Ic(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme
 
 @Composable
 fun Title(s: MediaItem, big: Boolean = false, color: Color = Color.Unspecified) {
-    Text(s.mediaMetadata.title.toString(), color = color, maxLines = 1,
+    Text(named(s.mediaMetadata.title.toString()), translate = false, color = color, maxLines = 1,
         overflow = TextOverflow.Ellipsis, fontSize = if (big) 24.sp else 16.sp,
         fontWeight = if (big) FontWeight.Bold else FontWeight.SemiBold)
-    Text(s.mediaMetadata.artist.toString(), color = Dim, fontSize = if (big) 16.sp else 13.sp,
+    Text(named(s.mediaMetadata.artist.toString()), translate = false, color = Dim, fontSize = if (big) 16.sp else 13.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -141,7 +149,9 @@ private fun toggle(p: Player) {
 }
 
 @Composable
-private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: Int, onQueue: () -> Unit, onClose: () -> Unit) {
+private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Unit, onClose: () -> Unit) {
+    val pos = position(p, tick)
+    val dur = length(p)
     val accent = MaterialTheme.colorScheme.primary
     var sound by remember { mutableStateOf(false) }
     if (sound) SoundDialog(p) { sound = false }
