@@ -1,5 +1,6 @@
 package tm.partsez.player
 
+import androidx.compose.ui.semantics.*
 import android.content.Context
 import android.graphics.Bitmap
 import android.util.Size
@@ -76,7 +77,8 @@ fun Cover(item: MediaItem, modifier: Modifier, onNext: () -> Unit, onPrevious: (
     // Cover barmaga eýerip süýşýär
     val shift = remember(item.mediaId) { Animatable(0f) }
     val scope = rememberCoroutineScope()
-    val box = modifier.pointerInput(item.mediaId) {
+    val label = tr("Aýdymyň suraty")
+    val box = modifier.semantics { contentDescription = label }.pointerInput(item.mediaId) {
         detectHorizontalDragGestures(
             onDragEnd = {
                 scope.launch {
