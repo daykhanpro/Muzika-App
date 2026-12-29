@@ -34,6 +34,7 @@ object Ikon {
     val lyrics by lazy { icon("lyrics", "M5,4H19Q21,4 21,6V15Q21,17 19,17H11L6,20.500V17H5Q3,17 3,15V6Q3,4 5,4zM7,9H17M7,12.500H13") }
     val equalizer by lazy { icon("equalizer", "M6,4V9M6,15V20M12,4V13M12,19V20M18,4V5M18,11V20M3.5,12a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0zM9.5,16a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0zM15.5,8a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0z") }
     val settings by lazy { icon("settings", "M4,7H12M18,7H20M4,17H6M12,17H20M12,7a3,3 0 1,0 6,0a3,3 0 1,0 -6,0zM6,17a3,3 0 1,0 6,0a3,3 0 1,0 -6,0z") }
+    val check by lazy { icon("check", "M5,12.5L10,17.5L19,7", width = 2.5f) }
     val collapse by lazy { icon("collapse", "M6,9L12,15L18,9") }
     val search by lazy { icon("search", "M4.0,10.5a6.5,6.5 0 1,0 13.0,0a6.5,6.5 0 1,0 -13.0,0zM15.500,15.500L20,20") }
     val close by lazy { icon("close", "M6,6L18,18M18,6L6,18") }
