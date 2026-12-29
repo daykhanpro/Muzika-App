@@ -3,6 +3,11 @@
 
 package tm.partsez.player
 
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.ui.text.buildAnnotatedString
+import androidx.compose.ui.text.withStyle
+import androidx.compose.ui.text.SpanStyle
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectVerticalDragGestures
@@ -65,9 +70,9 @@ fun Library(
 ) {
     val context = LocalContext.current
     val store = remember { Store(context) }
-    var query by remember { mutableStateOf("") }
-    var tab by remember { mutableIntStateOf(0) }
-    var group by remember { mutableStateOf<String?>(null) }
+    var query by rememberSaveable { mutableStateOf("") }
+    var tab by rememberSaveable { mutableIntStateOf(0) }
+    var group by rememberSaveable { mutableStateOf<String?>(null) }
     var sort by remember { mutableIntStateOf(store.sort) }
     var fav by Look::favorites
     var menu by remember { mutableStateOf<MediaItem?>(null) }
@@ -77,7 +82,7 @@ fun Library(
     var selected by remember { mutableStateOf(emptySet<String>()) }
     var picking by remember { mutableStateOf(emptyList<MediaItem>()) }
     var naming by remember { mutableStateOf<String?>(null) } // "" täze, ýogsa köne ady
-    var settings by remember { mutableStateOf(false) }
+    var settings by rememberSaveable { mutableStateOf(false) }
     val lib = remember(songs, rev) { visible(songs, store) }
     val playlists = remember(rev) { store.playlists.sorted() }
     val delete = rememberDeleter { gone ->
@@ -96,6 +101,7 @@ fun Library(
     var removing by remember { mutableStateOf<String?>(null) }
 
     val playing = player?.isPlaying == true
+    val wide = LocalConfiguration.current.run { screenWidthDp > screenHeightDp }
 
     fun groupOf(s: MediaItem) =
         if (tab == 1) s.mediaMetadata.albumTitle.toString()
@@ -117,8 +123,12 @@ fun Library(
     if (selected.isNotEmpty()) BackHandler { selected = emptySet() }
 
     Column(modifier) {
-        Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Kitaphana", Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.Black)
+        Row(Modifier.fillMaxWidth().padding(horizontal = 16.dp, vertical = if (wide) 0.dp else 16.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            androidx.compose.material3.Text(buildAnnotatedString {
+                withStyle(SpanStyle(if (Look.light) Color(0xFF4527A0) else Color(0xFFC6FF00))) { append("Partsez ") }
+                withStyle(SpanStyle(if (Look.light) Color(0xFFD84315) else Color(0xFF00E5FF))) { append("Mp3") }
+            }, Modifier.weight(1f), fontSize = if (wide) 22.sp else 30.sp, fontWeight = FontWeight.Black)
             Ic(Ikon.settings, "Sazla") { settings = true }
             if (tab < 4) Box {
                 TextButton({ sortOpen = true }) {
@@ -172,7 +182,7 @@ fun Library(
         }
         group?.let { name ->
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton({ group = null }) { Text("Yza: $name") }
+                TextButton({ group = null }) { Text("${tr("Yza")}: ${tr(name)}") }
                 if (tab == 6) {
                     TextButton({ naming = name }) { Text("Adyny üýtget") }
                     TextButton({ removing = name }) { Text("Pleýlisti poz") }
@@ -221,7 +231,7 @@ fun Library(
                 else -> "Telefona MP3 goşuň ýa-da Sazlamalarda süzgüçleri barlaň"
             }) {}
             if (grouped && tab == 1) LazyVerticalGrid(
-                GridCells.Fixed(2), Modifier.fillMaxSize(),
+                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -288,7 +298,7 @@ fun Library(
         if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState())) {
             TextButton({ selected = emptySet() }) {
-                Icon(Ikon.close, "Ýatyr")
+                Icon(Ikon.close, tr("Ýatyr"))
                 Text(" ${selected.size}")
             }
             TextButton({ selected = shown.map { it.mediaId }.toSet() }) { Text("Hemmesi") }
