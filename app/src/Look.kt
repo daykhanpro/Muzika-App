@@ -44,6 +44,7 @@ object Look {
     var big by mutableStateOf(false)
     var lang by mutableIntStateOf(0)
     var light by mutableStateOf(false)
+    var theme by mutableIntStateOf(0)
     var loading by mutableStateOf(true)
     var favorites by mutableStateOf(emptySet<String>())
 }
