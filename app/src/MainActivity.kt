@@ -55,7 +55,10 @@ class MainActivity : ComponentActivity() {
                 arrayOf(audio, Manifest.permission.POST_NOTIFICATIONS) else arrayOf(audio)
             LaunchedEffect(Unit) { if (!granted) ask.launch(perms) }
             LaunchedEffect(granted, version) {
-                if (granted) songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
+                if (granted) {
+                    songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
+                    Look.loading = false
+                }
             }
             // Soňky aýdymy we ýerini dikeltmek
             LaunchedEffect(controller, songs) {
