@@ -1,5 +1,8 @@
 package tm.partsez.player
 
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.ui.semantics.contentDescription
+import androidx.compose.ui.semantics.semantics
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectDragGestures
@@ -21,16 +24,20 @@ fun Queue(p: Player, tick: Int, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
     val row = with(LocalDensity.current) { 64.dp.toPx() }
     val list = List(p.mediaItemCount) { p.getMediaItemAt(it) }
+    val state = rememberLazyListState(p.currentMediaItemIndex.coerceAtLeast(0))
+    var dragged by remember { mutableStateOf<String?>(null) }
     Column(Modifier.fillMaxSize().background(Color(0x99000000))) {
         Box(Modifier.fillMaxWidth().weight(0.25f).clickable(onClick = onClose))
         Column(Modifier.fillMaxWidth().weight(0.75f).background(MaterialTheme.colorScheme.surface)) {
             Row(Modifier.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                Text("Nobat (${list.size})", Modifier.weight(1f))
+                Text("${tr("Nobat")} (${list.size})", Modifier.weight(1f))
                 Ic(Ikon.close, "Ýap", onClick = onClose)
             }
-            LazyColumn {
+            LazyColumn(state = state) {
                 items(list, key = { it.mediaId }) { s ->
-                    Row(Modifier.fillMaxWidth().height(64.dp).clickable {
+                    Row(Modifier.fillMaxWidth().height(64.dp).background(
+                        if (dragged == s.mediaId) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        else Color.Transparent).clickable {
                         val i = indexOf(p, s.mediaId)
                         if (i >= 0) { p.seekTo(i, 0); p.play() }
                     }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
@@ -38,19 +45,31 @@ fun Queue(p: Player, tick: Int, onClose: () -> Unit) {
                             if (s.mediaId == p.currentMediaItem?.mediaId) MaterialTheme.colorScheme.primary
                             else Color.Transparent))
                         Column(Modifier.weight(1f).padding(start = 12.dp)) { Title(s) }
+                        val dragLabel = tr("Süýşürmek")
                         Text("≡", Modifier.pointerInput(s.mediaId) {
                             var moved = 0f
-                            detectDragGestures(onDragStart = { moved = 0f }) { change, drag ->
+                            detectDragGestures(
+                                onDragStart = { moved = 0f; dragged = s.mediaId },
+                                onDragEnd = { dragged = null },
+                                onDragCancel = { dragged = null }
+                            ) { change, drag ->
                                 change.consume()
                                 moved += drag.y
                                 val step = if (moved > row) 1 else if (moved < -row) -1 else 0
                                 val i = indexOf(p, s.mediaId)
                                 if (step != 0 && i >= 0 && i + step in 0 until p.mediaItemCount) {
+                                    val first = state.firstVisibleItemIndex
+                                    if (i == first || i + step == first)
+                                        state.requestScrollToItem(first, state.firstVisibleItemScrollOffset)
                                     p.moveMediaItem(i, i + step)
                                     moved -= step * row
                                 }
                             }
-                        }.padding(20.dp), Color.Gray)
+                        }.semantics { contentDescription = dragLabel }.padding(horizontal = 12.dp, vertical = 20.dp), Color.Gray)
+                        Ic(Ikon.close, "Nobatdan aýyr", Color.Gray) {
+                            val i = indexOf(p, s.mediaId)
+                            if (i >= 0) p.removeMediaItem(i)
+                        }
                     }
                 }
             }
