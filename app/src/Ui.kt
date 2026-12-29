@@ -1,5 +1,8 @@
 package tm.partsez.player
 
+import androidx.compose.ui.platform.LocalConfiguration
+import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.ui.semantics.*
 import androidx.activity.compose.BackHandler
 import androidx.compose.animation.AnimatedVisibility
 import androidx.compose.animation.slideInVertically
@@ -40,8 +43,8 @@ fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
 @Composable
 fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: () -> Unit, onAsk: () -> Unit) {
-    var full by remember { mutableStateOf(false) }
-    var queue by remember { mutableStateOf(false) }
+    var full by rememberSaveable { mutableStateOf(false) }
+    var queue by rememberSaveable { mutableStateOf(false) }
     var tick by remember { mutableIntStateOf(0) }
     DisposableEffect(player) {
         val l = object : Player.Listener {
@@ -110,7 +113,7 @@ private fun MiniPlayer(player: Player, item: MediaItem, part: Float, onOpen: () 
 
 @Composable
 fun Ic(icon: ImageVector, label: String, tint: Color = MaterialTheme.colorScheme.onSurface, onClick: () -> Unit) {
-    IconButton(onClick) { Icon(icon, label, tint = tint) }
+    IconButton(onClick) { Icon(icon, tr(label), tint = tint) }
 }
 
 @Composable
@@ -143,40 +146,32 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
     var sound by remember { mutableStateOf(false) }
     if (sound) SoundDialog(p) { sound = false }
     var lyrics by remember { mutableStateOf(false) }
-    if (lyrics) Lyrics(item.mediaId, pos) { lyrics = false }
+    if (lyrics) Lyrics(item.mediaId, pos, { p.seekTo(it) }) { lyrics = false }
     val colors = MaterialTheme.colorScheme
     val track = colors.outline
     val context = androidx.compose.ui.platform.LocalContext.current
     val store = remember { Store(context) }
     var drag by remember { mutableFloatStateOf(0f) }
     val close by rememberUpdatedState(onClose)
-    Column(Modifier.fillMaxSize()
-        .offset { IntOffset(0, drag.toInt()) }
-        .pointerInput(Unit) {
-            // Aşak süýşürip ýapmak
-            detectVerticalDragGestures(
-                onDragEnd = { if (drag > 250) close() else drag = 0f },
-                onDragCancel = { drag = 0f }
-            ) { _, y -> drag = (drag + y).coerceAtLeast(0f) }
-        }
-        .background(colors.background)
-        .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), colors.background)))
-        .padding(horizontal = 20.dp, vertical = 8.dp)) {
+    val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Ic(Ikon.collapse, "Yza", onClick = onClose)
             Ic(Ikon.equalizer, "Ses") { sound = true }
             Ic(Ikon.lyrics, "Sözler") { lyrics = true }
             Ic(Ikon.queue, "Nobat", onClick = onQueue)
         }
-        // Cover boş ýere görä kiçelýär, düwmeler hemişe görünýär
-        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
-            if (!Look.big) Cover(item, Modifier.aspectRatio(1f),
+    }
+    val cover: @Composable (Modifier) -> Unit = { m ->
+        Box(m.padding(8.dp), Alignment.Center) {
+            Cover(item, Modifier.aspectRatio(1f),
                 { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
         }
+    }
+    val controls: @Composable () -> Unit = {
         Row(verticalAlignment = Alignment.CenterVertically) {
             Column(Modifier.weight(1f)) { Title(item, big = true) }
             val liked = item.mediaId in Look.favorites
-            Ic(if (liked) Ikon.heart_filled else Ikon.heart, "Halanlarym",
+            Ic(if (liked) Ikon.heart_filled else Ikon.heart, if (liked) "Halanlarymdan aýyr" else "Halanlaryma goş",
                 if (liked) accent else colors.onSurface) {
                 Look.favorites =
                     if (liked) Look.favorites - item.mediaId else Look.favorites + item.mediaId
@@ -189,7 +184,13 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
         }
         var scrub by remember(item.mediaId) { mutableStateOf<Float?>(null) }
         val shown = scrub ?: (pos.toFloat() / dur).coerceIn(0f, 1f)
+        val seekLabel = tr("Aýdymyň ýeri")
         Canvas(Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp)
+            .semantics {
+                contentDescription = seekLabel
+                progressBarRangeInfo = ProgressBarRangeInfo(shown, 0f..1f)
+                setProgress { p.seekTo((it * dur).toLong()); true }
+            }
             .pointerInput(item.mediaId, dur) {
                 detectTapGestures { p.seekTo((it.x / size.width * dur).toLong()) }
             }
@@ -212,20 +213,39 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
             Text(time((shown * dur).toLong()), color = Dim); Text(time(dur), color = Dim)
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-            val big = if (Look.big) 112.dp else 72.dp
+            val big = if (!Look.big) 72.dp else if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) 88.dp else 112.dp
             Control(2, big) { p.seekToPrevious() }
             Control(if (p.isPlaying) 1 else 0, big) { toggle(p) }
             Control(3, big) { p.seekToNext() }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            Ic(Ikon.shuffle, "Garyşyk", if (p.shuffleModeEnabled) accent else Dim) {
+            Ic(Ikon.shuffle, if (p.shuffleModeEnabled) "Garyşyk açyk" else "Garyşyk öçük", if (p.shuffleModeEnabled) accent else Dim) {
                 p.shuffleModeEnabled = !p.shuffleModeEnabled
             }
             // repeatMode: 0 ýok, 1 birini, 2 hemmesini
             Ic(if (p.repeatMode == 1) Ikon.repeat_one else Ikon.repeat,
-                "Gaýtalama", if (p.repeatMode == 0) Dim else accent) {
+                listOf("Gaýtalama ýok", "Birini gaýtala", "Hemmesini gaýtala")[p.repeatMode], if (p.repeatMode == 0) Dim else accent) {
                 p.repeatMode = (p.repeatMode + 1) % 3
             }
+        }
+    }
+    BoxWithConstraints(Modifier.fillMaxSize()
+        .offset { IntOffset(0, drag.toInt()) }
+        .pointerInput(Unit) {
+            // Aşak süýşürip ýapmak
+            detectVerticalDragGestures(
+                onDragEnd = { if (drag > 250) close() else drag = 0f },
+                onDragCancel = { drag = 0f }
+            ) { _, y -> drag = (drag + y).coerceAtLeast(0f) }
+        }
+        .background(colors.background)
+        .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), colors.background)))
+        .padding(horizontal = 20.dp, vertical = 8.dp)) {
+        if (maxWidth > maxHeight) Row(Modifier.fillMaxSize()) {
+            cover(Modifier.weight(1f).fillMaxHeight())
+            Column(Modifier.weight(1f).fillMaxHeight().verticalScroll(rememberScrollState())) { top(); controls() }
+        } else Column(Modifier.fillMaxSize()) {
+            top(); cover(Modifier.weight(1f).fillMaxWidth()); controls()
         }
     }
 }
@@ -244,7 +264,7 @@ private fun Control(kind: Int, box: androidx.compose.ui.unit.Dp = 64.dp, onClick
             .clickable(onClick = onClick),
         contentAlignment = Alignment.Center
     ) {
-        Icon(icon, listOf("Çal", "Duruz", "Öňki", "Indiki")[kind],
+        Icon(icon, tr(listOf("Çal", "Duruz", "Öňki", "Indiki")[kind]),
             Modifier.size(size * 0.5f), tint = if (main) MaterialTheme.colorScheme.onPrimary
             else MaterialTheme.colorScheme.onSurface)
     }
