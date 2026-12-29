@@ -119,7 +119,7 @@ fun PlaylistPicker(lists: List<String>, onClose: () -> Unit, onPick: (String) ->
         title = { Text("Haýsy pleýliste?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
-                lists.forEach { n -> TextButton({ onPick(n) }) { Text(n) } }
+                lists.forEach { n -> TextButton({ onPick(n) }) { Text(n, translate = false) } }
             }
         },
         confirmButton = { TextButton({ creating = true }) { Text("+ Täze") } },
@@ -158,7 +158,7 @@ fun Settings(store: Store, songs: List<MediaItem>, onChange: () -> Unit, onClose
             TextButton({ stats = true }) { Text("Statistika") }
             Text("Gizlenýän papkalar", color = MaterialTheme.colorScheme.primary)
             folders.forEach { f ->
-                SwitchLine(f, f in hidden) {
+                SwitchLine(named(f), f in hidden, translate = false) {
                     hidden = if (f in hidden) hidden - f else hidden + f
                     store.hidden = hidden; onChange()
                 }
