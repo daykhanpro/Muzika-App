@@ -37,7 +37,6 @@ import androidx.media3.common.MediaItem
 import androidx.media3.common.Player
 import kotlinx.coroutines.delay
 
-private val Dim = Color(0xFF8A8A8A)
 
 fun time(ms: Long) = "%d:%02d".format(ms / 60000, ms / 1000 % 60)
 
@@ -129,7 +128,7 @@ fun Title(s: MediaItem, big: Boolean = false, color: Color = Color.Unspecified) 
     Text(named(s.mediaMetadata.title.toString()), translate = false, color = color, maxLines = 1,
         overflow = TextOverflow.Ellipsis, fontSize = if (big) 24.sp else 16.sp,
         fontWeight = if (big) FontWeight.Bold else FontWeight.SemiBold)
-    Text(named(s.mediaMetadata.artist.toString()), translate = false, color = Dim, fontSize = if (big) 16.sp else 13.sp,
+    Text(named(s.mediaMetadata.artist.toString()), translate = false, color = muted(), fontSize = if (big) 16.sp else 13.sp,
         maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
@@ -220,7 +219,7 @@ private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Uni
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Text(time((shown * dur).toLong()), color = Dim); Text(time(dur), color = Dim)
+            Text(time((shown * dur).toLong()), color = muted()); Text(time(dur), color = muted())
         }
         Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
             val big = if (!Look.big) 72.dp else if (LocalConfiguration.current.screenWidthDp > LocalConfiguration.current.screenHeightDp) 88.dp else 112.dp
@@ -229,12 +228,12 @@ private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Uni
             Control(3, big) { p.seekToNext() }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceEvenly) {
-            Ic(Ikon.shuffle, if (p.shuffleModeEnabled) "Garyşyk açyk" else "Garyşyk öçük", if (p.shuffleModeEnabled) accent else Dim) {
+            Ic(Ikon.shuffle, if (p.shuffleModeEnabled) "Garyşyk açyk" else "Garyşyk öçük", if (p.shuffleModeEnabled) accent else muted()) {
                 p.shuffleModeEnabled = !p.shuffleModeEnabled
             }
             // repeatMode: 0 ýok, 1 birini, 2 hemmesini
             Ic(if (p.repeatMode == 1) Ikon.repeat_one else Ikon.repeat,
-                listOf("Gaýtalama ýok", "Birini gaýtala", "Hemmesini gaýtala")[p.repeatMode], if (p.repeatMode == 0) Dim else accent) {
+                listOf("Gaýtalama ýok", "Birini gaýtala", "Hemmesini gaýtala")[p.repeatMode], if (p.repeatMode == 0) muted() else accent) {
                 p.repeatMode = (p.repeatMode + 1) % 3
             }
         }
