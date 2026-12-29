@@ -12,6 +12,12 @@ class Store(context: Context) {
         set(v) = p.edit().putInt("sort", v).apply()
     val recent: List<String>
         get() = p.getString("recent", "")!!.split(",").filter { it.isNotEmpty() }
+    var queue: List<String>
+        get() = p.getString("queue", "")!!.split("\n").filter { it.isNotEmpty() }
+        set(v) = p.edit().putString("queue", v.joinToString("\n")).apply()
+    var theme: Int // 0 garaňky, 1 ýagty, 2 telefon bilen birmeňzeş
+        get() = p.getInt("theme", if (flag("light")) 1 else 0)
+        set(v) = p.edit().putInt("theme", v).apply()
     val lastId: String? get() = p.getString("last", null)
     val lastPos: Long get() = p.getLong("pos", 0)
 
