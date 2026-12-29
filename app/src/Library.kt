@@ -160,10 +160,10 @@ fun Library(
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
                 .padding(horizontal = 14.dp, vertical = 4.dp),
             decorationBox = { field ->
-                Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Icon(Ikon.search, null, Modifier.size(20.dp), Color.Gray)
+                Row(Modifier.heightIn(min = 44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ikon.search, null, Modifier.size(20.dp), muted())
                     Box(Modifier.weight(1f).padding(start = 10.dp)) {
-                        if (query.isEmpty()) Text("Gözleg", color = Color.Gray)
+                        if (query.isEmpty()) Text("Gözleg", color = muted())
                         field()
                     }
                     if (query.isNotEmpty()) Ic(Ikon.close, "Arassala") { query = "" }
@@ -178,7 +178,7 @@ fun Library(
                 Tab(
                     selected = tab == i,
                     onClick = { tab = i; group = null; selected = emptySet() },
-                    selectedContentColor = accent, unselectedContentColor = Color.Gray,
+                    selectedContentColor = accent, unselectedContentColor = muted(),
                     text = {
                         Text(name, fontSize = 14.sp,
                             fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)
@@ -251,7 +251,7 @@ fun Library(
                         Text(named(name), Modifier.padding(top = 8.dp), translate = false, fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
-                        Text("${list.size}", color = Color.Gray, fontSize = 13.sp)
+                        Text("${list.size}", color = muted(), fontSize = 13.sp)
                     }
                 }
             } else LazyColumn(
@@ -262,11 +262,11 @@ fun Library(
                     val (name, list) = groups[index]
                     Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
                         Text(named(name), Modifier.weight(1f), translate = false)
-                        Text("${list.size}", color = Color.Gray)
+                        Text("${list.size}", color = muted())
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 } else itemsIndexed(shown, key = { _, s -> s.mediaId }) { i, s ->
-                    Row(Modifier.fillMaxWidth().height(64.dp)
+                    Row(Modifier.fillMaxWidth().height(rowHeight())
                         .background(if (s.mediaId in selected) accent.copy(alpha = 0.2f) else Color.Transparent)
                         .combinedClickable(
                         enabled = player != null,
@@ -284,15 +284,15 @@ fun Library(
                             Thumb(s, Modifier.fillMaxSize())
                             if (s.mediaId == current?.mediaId) Box(
                                 Modifier.background(Color(0x99000000)).padding(6.dp)
-                            ) { Bars(playing, Modifier) }
+                            ) { Bars(playing, Modifier, Look.accent) }
                         }
                         Column(Modifier.weight(1f).padding(start = 12.dp)) {
                             Title(s, color = if (s.mediaId == current?.mediaId) accent
                                 else Color.Unspecified)
                         }
                         Text(time(s.mediaMetadata.durationMs ?: 0),
-                            Modifier.padding(start = 12.dp), Color.Gray)
-                        if (selected.isEmpty()) Ic(Ikon.more, "Menýu", Color.Gray) { menu = s }
+                            Modifier.padding(start = 12.dp), muted())
+                        if (selected.isEmpty()) Ic(Ikon.more, "Menýu", muted()) { menu = s }
                         else Checkbox(s.mediaId in selected, null, Modifier.padding(horizontal = 12.dp))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -455,9 +455,9 @@ private fun BoxScope.Hint(title: String, text: String, actions: @Composable () -
     Column(Modifier.align(Alignment.Center).padding(32.dp),
         horizontalAlignment = Alignment.CenterHorizontally,
         verticalArrangement = Arrangement.spacedBy(10.dp)) {
-        Icon(Ikon.music, null, Modifier.size(56.dp), Color.Gray)
+        Icon(Ikon.music, null, Modifier.size(56.dp), muted())
         Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
-        Text(text, color = Color.Gray, fontSize = 14.sp)
+        Text(text, color = muted(), fontSize = 14.sp)
         actions()
     }
 }
