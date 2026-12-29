@@ -44,7 +44,7 @@ fun share(context: Context, songs: List<MediaItem>) {
         .putParcelableArrayListExtra(Intent.EXTRA_STREAM, uris)
         .addFlags(Intent.FLAG_GRANT_READ_URI_PERMISSION)
     send.clipData = clip
-    context.startActivity(Intent.createChooser(send, "Paýlaş"))
+    context.startActivity(Intent.createChooser(send, tr("Paýlaş")))
 }
 
 @Composable
@@ -78,7 +78,7 @@ fun rememberDeleter(onDone: (Set<String>) -> Unit): (List<MediaItem>) -> Unit {
     var confirm by remember { mutableStateOf(false) }
     if (confirm) AlertDialog(
         onDismissRequest = { confirm = false }, shape = RectangleShape,
-        title = { Text("${pending.size} aýdym pozulsynmy?") },
+        title = { Text("${pending.size} ${tr("aýdym pozulsynmy?")}") },
         confirmButton = { TextButton({ confirm = false; legacy() }) { Text("Poz") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Ýok") } }
     )
@@ -136,49 +136,33 @@ fun Settings(store: Store, songs: List<MediaItem>, onChange: () -> Unit, onClose
     var stats by remember { mutableStateOf(false) }
     if (stats) Stats(store, songs) { stats = false }
 
-    @Composable
-    fun Line(text: String, on: Boolean, toggle: () -> Unit) {
-        Row(Modifier.fillMaxWidth().clickable { toggle(); onChange() }.padding(vertical = 10.dp),
-            verticalAlignment = Alignment.CenterVertically) {
-            Text(text, Modifier.weight(1f))
-            Text(if (on) "■" else "□")
-        }
-    }
-    AlertDialog(
-        onDismissRequest = onClose, shape = RectangleShape,
-        title = { Text("Sazlamalar") },
-        text = {
-            Column(Modifier.verticalScroll(rememberScrollState())) {
-                Line("Ýagty tema", Look.light) {
-                    Look.light = !Look.light
-                    store.setFlag("light", Look.light)
-                }
-                Line("AMOLED gara tema", Look.amoled) {
-                    Look.amoled = !Look.amoled
-                    store.setFlag("amoled", Look.amoled)
-                }
-                Row {
-                    listOf("TM", "RU", "EN").forEachIndexed { i, name ->
-                        TextButton({ Look.lang = i; store.setLevel("lang", i) }) {
-                            Text(if (Look.lang == i) "■ $name" else name)
-                        }
-                    }
-                }
-                TextButton({ stats = true }) { Text("Statistika") }
-                Line("Uly düwmeli režim", Look.big) {
-                    Look.big = !Look.big
-                    store.setFlag("big", Look.big)
-                }
-                Line("30 sekuntdan gysgalary gizle", short) { short = !short; store.hideShort = short }
-                Text("Gizlenýän papkalar", color = MaterialTheme.colorScheme.primary)
-                folders.forEach { f ->
-                    Line(f, f in hidden) {
-                        hidden = if (f in hidden) hidden - f else hidden + f
-                        store.hidden = hidden
-                    }
+    Screen("Sazlamalar", onClose) {
+        Column(Modifier.verticalScroll(rememberScrollState())) {
+            SwitchLine("Ýagty tema", Look.light) {
+                Look.light = !Look.light; store.setFlag("light", Look.light); onChange()
+            }
+            SwitchLine("AMOLED gara tema", Look.amoled) {
+                Look.amoled = !Look.amoled; store.setFlag("amoled", Look.amoled); onChange()
+            }
+            SwitchLine("Uly düwmeli režim", Look.big) {
+                Look.big = !Look.big; store.setFlag("big", Look.big); onChange()
+            }
+            SwitchLine("30 sekuntdan gysgalary gizle", short) {
+                short = !short; store.hideShort = short; onChange()
+            }
+            Row {
+                listOf("Türkmen", "Русский", "English").forEachIndexed { i, name ->
+                    Choice(name, Look.lang == i) { Look.lang = i; store.setLevel("lang", i) }
                 }
             }
-        },
-        confirmButton = { TextButton(onClose) { Text("Ýap") } }
-    )
+            TextButton({ stats = true }) { Text("Statistika") }
+            Text("Gizlenýän papkalar", color = MaterialTheme.colorScheme.primary)
+            folders.forEach { f ->
+                SwitchLine(f, f in hidden) {
+                    hidden = if (f in hidden) hidden - f else hidden + f
+                    store.hidden = hidden; onChange()
+                }
+            }
+        }
+    }
 }
