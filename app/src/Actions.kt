@@ -12,6 +12,7 @@ import androidx.activity.compose.rememberLauncherForActivityResult
 import androidx.activity.result.IntentSenderRequest
 import androidx.activity.result.contract.ActivityResultContracts
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.horizontalScroll
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.rememberScrollState
 import androidx.compose.foundation.verticalScroll
@@ -138,8 +139,11 @@ fun Settings(store: Store, songs: List<MediaItem>, onChange: () -> Unit, onClose
 
     Screen("Sazlamalar", onClose) {
         Column(Modifier.verticalScroll(rememberScrollState())) {
-            SwitchLine("Ýagty tema", Look.light) {
-                Look.light = !Look.light; store.setFlag("light", Look.light); onChange()
+            Text("Tema")
+            Row(Modifier.horizontalScroll(rememberScrollState())) {
+                listOf("Garaňky", "Ýagty", "Telefon bilen birmeňzeş").forEachIndexed { i, name ->
+                    Choice(name, Look.theme == i) { Look.theme = i; store.theme = i }
+                }
             }
             SwitchLine("AMOLED gara tema", Look.amoled, enabled = !Look.light) {
                 Look.amoled = !Look.amoled; store.setFlag("amoled", Look.amoled); onChange()
