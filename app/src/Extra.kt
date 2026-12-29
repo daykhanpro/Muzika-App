@@ -192,11 +192,14 @@ fun Screen(title: String, onClose: () -> Unit, content: @Composable ColumnScope.
 }
 
 @Composable
-fun SwitchLine(text: String, on: Boolean, translate: Boolean = true, toggle: () -> Unit) {
-    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { toggle() }.padding(vertical = 8.dp),
+fun SwitchLine(text: String, on: Boolean, translate: Boolean = true,
+    enabled: Boolean = true, toggle: () -> Unit
+) {
+    Row(Modifier.fillMaxWidth().toggleable(on, enabled = enabled, role = Role.Switch) { toggle() }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f), translate = translate)
-        Switch(on, null)
+        Text(text, Modifier.weight(1f), if (enabled) Color.Unspecified else muted().copy(alpha = 0.5f),
+            translate = translate)
+        Switch(on, null, enabled = enabled)
     }
 }
 
@@ -212,7 +215,7 @@ fun Stats(store: Store, songs: List<MediaItem>, onClose: () -> Unit) {
             .sortedByDescending { it.second }.take(20)
     }
     Screen("Statistika", onClose) {
-        if (top.isEmpty()) Text("Heniz maglumat ýok", color = Color.Gray)
+        if (top.isEmpty()) Text("Heniz maglumat ýok", color = muted())
         LazyColumn {
             itemsIndexed(top) { i, (s, n) ->
                 Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
@@ -259,16 +262,16 @@ fun Lyrics(id: String, pos: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
     Screen("Sözler", onClose) {
         if (lines.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth(),
             Arrangement.Center, Alignment.CenterHorizontally) {
-            Icon(Ikon.lyrics, null, Modifier.size(64.dp), Color.Gray)
+            Icon(Ikon.lyrics, null, Modifier.size(64.dp), muted())
             Text(if (file == null) "Sözler faýly saýlanmady" else "Faýly okap bolmady",
-                Modifier.padding(16.dp), Color.Gray)
+                Modifier.padding(16.dp), muted())
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state) {
             itemsIndexed(lines) { i, line ->
                 Text(line.second.ifEmpty { "♪" }, translate = false, modifier =
                     Modifier.fillMaxWidth()
                         .clickable(enabled = line.first >= 0) { onSeek(line.first) }
                         .padding(vertical = 10.dp),
-                    color = if (i == now) MaterialTheme.colorScheme.primary else Color.Gray,
+                    color = if (i == now) MaterialTheme.colorScheme.primary else muted(),
                     fontSize = if (i == now) 24.sp else 19.sp,
                     fontWeight = if (i == now) FontWeight.Bold else null)
             }
