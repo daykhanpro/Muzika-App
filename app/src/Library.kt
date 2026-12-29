@@ -69,7 +69,7 @@ fun Library(
     var tab by remember { mutableIntStateOf(0) }
     var group by remember { mutableStateOf<String?>(null) }
     var sort by remember { mutableIntStateOf(store.sort) }
-    var fav by remember { mutableStateOf(store.favorites) }
+    var fav by Look::favorites
     var menu by remember { mutableStateOf<MediaItem?>(null) }
     val recent = remember(tick) { store.recent }
     val accent = MaterialTheme.colorScheme.primary
@@ -201,11 +201,25 @@ fun Library(
                 }
             ) { _, x -> total += x }
         }) {
-            if (!granted) Button(onAsk, Modifier.align(Alignment.Center), shape = RectangleShape) {
-                Text("Aýdymlara rugsat ber")
+            val empty = if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty())
+                else shown.isEmpty()
+            if (!granted) Hint("Aýdymlara rugsat gerek",
+                "Telefondaky aýdymlary görkezmek üçin rugsat beriň") {
+                Button(onAsk) { Text("Aýdymlara rugsat ber") }
+                TextButton({
+                    context.startActivity(android.content.Intent(
+                        android.provider.Settings.ACTION_APPLICATION_DETAILS_SETTINGS,
+                        android.net.Uri.parse("package:${context.packageName}")))
+                }) { Text("Telefonyň sazlamalaryny aç") }
             } else if (Look.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
-            else if (if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty()) else shown.isEmpty())
-                Text("Aýdym ýok", Modifier.align(Alignment.Center), Color.Gray)
+            else if (empty) Hint("Aýdym ýok", when {
+                query.isNotEmpty() -> "Başga söz bilen gözläň"
+                tab == 3 -> "Aýdymyň ⋮ menýusyndan halanlaryňa goşuň"
+                tab == 5 -> "Aýdym diňläň, ol şu ýerde görner"
+                tab == 6 && group == null -> "«+ Täze pleýlist» düwmesine basyň"
+                tab == 6 -> "Aýdymyň ⋮ menýusyndan pleýliste goşuň"
+                else -> "Telefona MP3 goşuň ýa-da Sazlamalarda süzgüçleri barlaň"
+            }) {}
             if (grouped && tab == 1) LazyVerticalGrid(
                 GridCells.Fixed(2), Modifier.fillMaxSize(),
                 contentPadding = PaddingValues(12.dp),
@@ -414,4 +428,16 @@ private fun BoxScope.FastScroll(state: LazyListState, count: Int, letter: (Int) 
         Modifier.align(Alignment.Center).size(72.dp).background(colors.primary, CircleShape),
         contentAlignment = Alignment.Center
     ) { Text(text, color = colors.onPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold) }
+}
+
+@Composable
+private fun BoxScope.Hint(title: String, text: String, actions: @Composable () -> Unit) {
+    Column(Modifier.align(Alignment.Center).padding(32.dp),
+        horizontalAlignment = Alignment.CenterHorizontally,
+        verticalArrangement = Arrangement.spacedBy(10.dp)) {
+        Icon(Ikon.music, null, Modifier.size(56.dp), Color.Gray)
+        Text(title, fontSize = 18.sp, fontWeight = FontWeight.SemiBold)
+        Text(text, color = Color.Gray, fontSize = 14.sp)
+        actions()
+    }
 }
