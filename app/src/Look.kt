@@ -26,12 +26,17 @@ import androidx.compose.ui.graphics.asImageBitmap
 import androidx.compose.ui.input.pointer.pointerInput
 import androidx.compose.ui.layout.ContentScale
 import androidx.compose.ui.platform.LocalContext
+import androidx.compose.ui.platform.LocalDensity
 import androidx.compose.ui.unit.dp
 import androidx.media3.common.MediaItem
 import kotlinx.coroutines.Dispatchers
 import kotlinx.coroutines.withContext
 
 val Lime = Color(0xFFC6FF00)
+
+// Ikinji derejeli ýazgy: iki temada hem aňsat okalýar
+@Composable
+fun muted() = MaterialTheme.colorScheme.onSurfaceVariant
 
 object Look {
     var accent by mutableStateOf(Lime)
@@ -72,7 +77,11 @@ fun accentOf(b: Bitmap?): Color {
 @Composable
 fun Cover(item: MediaItem, modifier: Modifier, onNext: () -> Unit, onPrevious: () -> Unit) {
     val context = LocalContext.current
-    val art by produceState<Bitmap?>(null, item.mediaId) { value = null; value = artwork(context, item) }
+    // first: ýükleme gutardymy, second: surat
+    val art by produceState(false to null as Bitmap?, item.mediaId) {
+        value = false to null
+        value = true to artwork(context, item)
+    }
     val accent = MaterialTheme.colorScheme.primary
     // Cover barmaga eýerip süýşýär
     val shift = remember(item.mediaId) { Animatable(0f) }
@@ -99,9 +108,10 @@ fun Cover(item: MediaItem, modifier: Modifier, onNext: () -> Unit, onPrevious: (
         rotationZ = shift.value / size.width * 5f
         alpha = 1f - (kotlin.math.abs(shift.value) / size.width * 0.6f).coerceAtMost(0.6f)
     }.clip(RoundedCornerShape(20.dp))
-    val bitmap = art
+    val (done, bitmap) = art
     if (bitmap != null) Image(bitmap.asImageBitmap(), null, box, contentScale = ContentScale.Crop)
-    else Placeholder(box)
+    else if (done) Placeholder(box)
+    else Box(box.background(MaterialTheme.colorScheme.surfaceVariant))
 }
 
 // Cover ýok bolsa: ýumşak gradient we nota
@@ -123,23 +133,28 @@ private val thumbs = object : android.util.LruCache<String, Bitmap>(16 * 1024 * 
 fun Thumb(item: MediaItem, modifier: Modifier, px: Int = 160) {
     val context = LocalContext.current
     val key = "${item.mediaId}@$px"
-    val art by produceState<Bitmap?>(thumbs.get(key), key) {
-        value = thumbs.get(key) ?: withContext(Dispatchers.IO) {
+    val art by produceState(thumbs.get(key).let { (it != null) to it }, key) {
+        val cached = thumbs.get(key)
+        value = (cached != null) to cached
+        value = true to (cached ?: withContext(Dispatchers.IO) {
             runCatching {
                 context.contentResolver.loadThumbnail(
                     item.requestMetadata.mediaUri!!, Size(px, px), null)
             }.getOrNull()
-        }?.also { thumbs.put(key, it) }
+        }?.also { thumbs.put(key, it) })
     }
     val shape = modifier.clip(RoundedCornerShape(12.dp))
-    val bitmap = art
+    val (done, bitmap) = art
     if (bitmap != null) Image(bitmap.asImageBitmap(), null, shape, contentScale = ContentScale.Crop)
-    else Placeholder(shape)
+    else if (done) Placeholder(shape)
+    else Box(shape.background(MaterialTheme.colorScheme.surfaceVariant))
 }
 
 @Composable
-fun Bars(playing: Boolean, modifier: Modifier) {
-    val color = MaterialTheme.colorScheme.primary
+fun rowHeight() = 64.dp * LocalDensity.current.fontScale.coerceAtLeast(1f)
+
+@Composable
+fun Bars(playing: Boolean, modifier: Modifier, color: Color = MaterialTheme.colorScheme.primary) {
     val move = if (playing) rememberInfiniteTransition(label = "eq").animateFloat(
         0f, 6.283f, infiniteRepeatable(tween(900, easing = LinearEasing)), label = "eq"
     ).value else 0f
