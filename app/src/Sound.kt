@@ -26,6 +26,7 @@ object Sound {
     var b by mutableLongStateOf(-1L)
     var sleepAt by mutableLongStateOf(0L)
     var smooth = true
+    var sleepEnd by mutableStateOf(false)
     var sleepMin by mutableIntStateOf(0)
     var equalizer: Equalizer? = null
     var bass: BassBoost? = null
@@ -45,7 +46,7 @@ object Sound {
     fun release() {
         equalizer?.release(); bass?.release()
         equalizer = null; bass = null
-        a = -1; b = -1; sleepAt = 0; sleepMin = 0
+        a = -1; b = -1; sleepAt = 0; sleepMin = 0; sleepEnd = false
     }
 }
 
@@ -143,12 +144,16 @@ fun SoundDialog(p: Player, onClose: () -> Unit) {
             Text("Uky taýmeri")
             Row(Modifier.horizontalScroll(rememberScrollState())) {
                 listOf(0, 15, 30, 60).forEach {
-                    Choice(if (it == 0) "Öçük" else "$it ${tr("min")}", Sound.sleepMin == it) {
+                    Choice(if (it == 0) "Öçük" else "$it ${tr("min")}", Sound.sleepMin == it && !Sound.sleepEnd) {
+                        Sound.sleepEnd = false
                         Sound.sleepMin = it
                         now = SystemClock.elapsedRealtime()
                         Sound.sleepAt = if (it == 0) 0 else now + it * 60_000L
                     }
                 }
+            }
+            Choice("Aýdym gutarýança", Sound.sleepEnd) {
+                Sound.sleepEnd = !Sound.sleepEnd; Sound.sleepAt = 0; Sound.sleepMin = 0
             }
             if (Sound.sleepAt > 0) Text("${tr("Galan wagt")}: ${time((Sound.sleepAt - now).coerceAtLeast(0))}",
                 color = MaterialTheme.colorScheme.primary)
