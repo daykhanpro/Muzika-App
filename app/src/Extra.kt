@@ -64,6 +64,7 @@ Poz|Удалить|Delete
 Ýatda sakla|Сохранить|Save
 Tizlik|Скорость|Speed
 Uky taýmeri|Таймер сна|Sleep timer
+Ýagty tema|Светлая тема|Light theme
 AMOLED gara tema|Чёрная тема AMOLED|AMOLED black
 Uly düwmeli režim|Крупные кнопки|Big buttons
 Statistika|Статистика|Statistics
