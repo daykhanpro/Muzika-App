@@ -1,9 +1,17 @@
-@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class)
+@file:OptIn(androidx.compose.foundation.ExperimentalFoundationApi::class,
+    androidx.compose.material3.ExperimentalMaterial3Api::class)
 
 package tm.partsez.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.lazy.LazyListState
+import androidx.compose.foundation.lazy.rememberLazyListState
+import androidx.compose.foundation.shape.CircleShape
+import androidx.compose.ui.layout.onSizeChanged
+import androidx.compose.ui.unit.IntOffset
+import kotlinx.coroutines.launch
 import androidx.compose.foundation.gestures.detectHorizontalDragGestures
 import androidx.compose.foundation.lazy.grid.GridCells
 import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
@@ -81,6 +89,11 @@ fun Library(
         onChanged()
     }
     fun chosen() = lib.filter { it.mediaId in selected }
+    fun say(text: String) =
+        android.widget.Toast.makeText(context, tr(text), android.widget.Toast.LENGTH_SHORT).show()
+    val listState = rememberLazyListState()
+    var sortOpen by remember { mutableStateOf(false) }
+    var removing by remember { mutableStateOf<String?>(null) }
 
     val playing = player?.isPlaying == true
 
@@ -107,10 +120,20 @@ fun Library(
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kitaphana", Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.Black)
             Ic(Ikon.settings, "Sazla") { settings = true }
-            if (tab < 4) TextButton({ sort = (sort + 1) % 3; store.sort = sort }) {
-                Icon(Ikon.sort, null, Modifier.size(20.dp))
-                Spacer(Modifier.width(6.dp))
-                Text(sorts[sort])
+            if (tab < 4) Box {
+                TextButton({ sortOpen = true }) {
+                    Icon(Ikon.sort, null, Modifier.size(20.dp))
+                    Spacer(Modifier.width(6.dp))
+                    Text(sorts[sort])
+                }
+                DropdownMenu(sortOpen, { sortOpen = false }) {
+                    sorts.forEachIndexed { i, name ->
+                        DropdownMenuItem(
+                            text = { Text(name, color = if (sort == i) accent else Color.Unspecified) },
+                            onClick = { sort = i; store.sort = i; sortOpen = false }
+                        )
+                    }
+                }
             }
         }
         BasicTextField(
@@ -152,7 +175,7 @@ fun Library(
                 TextButton({ group = null }) { Text("Yza: $name") }
                 if (tab == 6) {
                     TextButton({ naming = name }) { Text("Adyny üýtget") }
-                    TextButton({ store.removePlaylist(name); group = null; rev++ }) { Text("Pleýlisti poz") }
+                    TextButton({ removing = name }) { Text("Pleýlisti poz") }
                 }
             }
         }
@@ -180,7 +203,8 @@ fun Library(
         }) {
             if (!granted) Button(onAsk, Modifier.align(Alignment.Center), shape = RectangleShape) {
                 Text("Aýdymlara rugsat ber")
-            } else if (if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty()) else shown.isEmpty())
+            } else if (Look.loading) CircularProgressIndicator(Modifier.align(Alignment.Center))
+            else if (if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty()) else shown.isEmpty())
                 Text("Aýdym ýok", Modifier.align(Alignment.Center), Color.Gray)
             if (grouped && tab == 1) LazyVerticalGrid(
                 GridCells.Fixed(2), Modifier.fillMaxSize(),
@@ -197,7 +221,10 @@ fun Library(
                         Text("${list.size}", color = Color.Gray, fontSize = 13.sp)
                     }
                 }
-            } else LazyColumn(Modifier.fillMaxSize()) {
+            } else LazyColumn(
+                Modifier.fillMaxSize(), listState,
+                contentPadding = PaddingValues(end = if (!grouped && shown.size > 20) 20.dp else 0.dp)
+            ) {
                 if (grouped) items(groups.size) { index ->
                     val (name, list) = groups[index]
                     Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
@@ -233,10 +260,15 @@ fun Library(
                         Text(time(s.mediaMetadata.durationMs ?: 0),
                             Modifier.padding(start = 12.dp), Color.Gray)
                         if (selected.isEmpty()) Ic(Ikon.more, "Menýu", Color.Gray) { menu = s }
-                        else Spacer(Modifier.width(12.dp))
+                        else Checkbox(s.mediaId in selected, null, Modifier.padding(horizontal = 12.dp))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
+            }
+            if (!grouped && shown.size > 20) FastScroll(listState, shown.size) { i ->
+                if ((tab != 0 && tab != 3) || sort == 2) "" else shown.getOrNull(i)?.mediaMetadata
+                    ?.let { if (sort == 1) it.artist else it.title }
+                    ?.toString()?.take(1)?.uppercase().orEmpty()
             }
         }
         if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth()
@@ -245,9 +277,11 @@ fun Library(
                 Icon(Ikon.close, "Ýatyr")
                 Text(" ${selected.size}")
             }
+            TextButton({ selected = shown.map { it.mediaId }.toSet() }) { Text("Hemmesi") }
             Ic(Ikon.playlist_add, "Pleýliste") { picking = chosen() }
             Ic(Ikon.heart, "Halanlara") {
                 fav = fav + selected; store.favorites = fav; selected = emptySet()
+                say("Halanlara goşuldy")
             }
             Ic(Ikon.share, "Paýlaş") { share(context, chosen()) }
             Ic(Ikon.delete, "Poz") { delete(chosen()) }
@@ -262,9 +296,10 @@ fun Library(
     if (picking.isNotEmpty()) PlaylistPicker(playlists, { picking = emptyList() }) { name ->
         store.setPlaylist(name, store.playlist(name) + picking.map { it.mediaId })
         picking = emptyList(); selected = emptySet(); rev++
+        say("Pleýliste goşuldy")
     }
     naming?.let { old ->
-        NameDialog(old, { naming = null }) { new ->
+        NameDialog(old, playlists, { naming = null }) { new ->
             if (new !in store.playlists) {
                 store.setPlaylist(new, store.playlist(old))
                 if (old.isNotEmpty()) { store.removePlaylist(old); group = new }
@@ -275,23 +310,54 @@ fun Library(
     }
     if (settings) Settings(store, songs, { rev++ }) { settings = false }
 
-    menu?.let { s ->
+    removing?.let { name ->
         AlertDialog(
-            onDismissRequest = { menu = null }, shape = RectangleShape,
-            title = { Text(s.mediaMetadata.title.toString(), maxLines = 2) },
-            confirmButton = { TextButton({ menu = null }) { Text("Ýap") } },
-            text = {
-                Column {
+            onDismissRequest = { removing = null },
+            title = { Text("Pleýlist pozulsynmy?") },
+            text = { Text(name) },
+            confirmButton = {
+                TextButton({
+                    store.removePlaylist(name); removing = null; group = null; rev++
+                    say("Pleýlist pozuldy")
+                }) { Text("Poz") }
+            },
+            dismissButton = { TextButton({ removing = null }) { Text("Ýatyr") } }
+        )
+    }
+
+    menu?.let { s ->
+        ModalBottomSheet(
+            onDismissRequest = { menu = null },
+            sheetState = rememberModalBottomSheetState(skipPartiallyExpanded = true)
+        ) {
+                Column(Modifier.verticalScroll(rememberScrollState())
+                    .padding(start = 12.dp, end = 12.dp, bottom = 24.dp)) {
+                    Row(Modifier.padding(12.dp), verticalAlignment = Alignment.CenterVertically) {
+                        Thumb(s, Modifier.size(52.dp))
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) { Title(s) }
+                    }
+                    HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                     MenuItem(Ikon.next, "Indiki çal") {
-                        player?.let { enqueue(it, s, true) }; menu = null
+                        player?.let {
+                            if (it.currentMediaItem?.mediaId != s.mediaId) {
+                                enqueue(it, s, true); say("Indiki bolup çalnar")
+                            }
+                        }
+                        menu = null
                     }
                     MenuItem(Ikon.queue, "Nobata goş") {
-                        player?.let { enqueue(it, s, false) }; menu = null
+                        player?.let {
+                            if (it.currentMediaItem?.mediaId != s.mediaId) {
+                                enqueue(it, s, false); say("Nobata goşuldy")
+                            }
+                        }
+                        menu = null
                     }
                     MenuItem(if (s.mediaId in fav) Ikon.heart_filled else Ikon.heart,
                         if (s.mediaId in fav) "Halanlarymdan aýyr" else "Halanlaryma goş") {
                         fav = if (s.mediaId in fav) fav - s.mediaId else fav + s.mediaId
                         store.favorites = fav
+                        say(if (s.mediaId in fav) "Halanlara goşuldy" else "Halanlardan aýryldy")
                         menu = null
                     }
                     MenuItem(Ikon.music, "Saýla") { selected = selected + s.mediaId; menu = null }
@@ -302,8 +368,7 @@ fun Library(
                     }
                     MenuItem(Ikon.delete, "Telefondan poz") { delete(listOf(s)); menu = null }
                 }
-            }
-        )
+        }
     }
 }
 
@@ -314,4 +379,39 @@ private fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
         Spacer(Modifier.width(14.dp))
         Text(text, Modifier.weight(1f))
     }
+}
+
+// Çalt süýşüriji we harp görkezijisi
+@Composable
+private fun BoxScope.FastScroll(state: LazyListState, count: Int, letter: (Int) -> String) {
+    val scope = rememberCoroutineScope()
+    var dragging by remember { mutableStateOf(false) }
+    var height by remember { mutableIntStateOf(1) }
+    var target by remember { mutableIntStateOf(0) }
+    val colors = MaterialTheme.colorScheme
+    val shownRows = state.layoutInfo.visibleItemsInfo.size
+    val index = if (dragging) target else state.firstVisibleItemIndex
+    val part = (index.toFloat() / (count - shownRows).coerceAtLeast(1)).coerceIn(0f, 1f)
+    fun jump(y: Float) {
+        target = (y / height * (count - 1)).toInt().coerceIn(0, count - 1)
+        scope.launch { state.scrollToItem(target) }
+    }
+    Box(Modifier.align(Alignment.CenterEnd).fillMaxHeight().width(20.dp)
+        .onSizeChanged { height = it.height }
+        .pointerInput(count) {
+            detectVerticalDragGestures(
+                onDragStart = { dragging = true; jump(it.y) },
+                onDragEnd = { dragging = false },
+                onDragCancel = { dragging = false }
+            ) { change, _ -> jump(change.position.y) }
+        }) {
+        Box(Modifier.align(Alignment.TopCenter)
+            .offset { IntOffset(0, (part * (height - 48.dp.toPx())).toInt()) }
+            .size(5.dp, 48.dp).background(colors.primary, CircleShape))
+    }
+    val text = if (dragging) letter(target) else ""
+    if (text.isNotEmpty()) Box(
+        Modifier.align(Alignment.Center).size(72.dp).background(colors.primary, CircleShape),
+        contentAlignment = Alignment.Center
+    ) { Text(text, color = colors.onPrimary, fontSize = 32.sp, fontWeight = FontWeight.Bold) }
 }
