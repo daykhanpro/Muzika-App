@@ -1,6 +1,7 @@
 package tm.partsez.player
 
 import androidx.compose.foundation.clickable
+import androidx.compose.foundation.interaction.collectIsDraggedAsState
 import androidx.compose.foundation.selection.toggleable
 import androidx.compose.material3.*
 import androidx.compose.ui.Alignment
@@ -12,6 +13,7 @@ import androidx.compose.ui.window.DialogProperties
 import androidx.compose.ui.window.DialogWindowProvider
 import androidx.core.view.WindowCompat
 import android.content.Context
+import androidx.compose.runtime.saveable.rememberSaveable
 import android.content.Intent
 import android.media.RingtoneManager
 import android.net.Uri
@@ -100,6 +102,14 @@ Aýdym ýok|Нет песен|No songs
 Faýl saýla|Выбрать файл|Choose file
 Näbelli|Неизвестно|Unknown
 Yza|Назад|Back
+Tema|Тема|Theme
+Garaňky|Тёмная|Dark
+Ýagty|Светлая|Light
+Telefon bilen birmeňzeş|Как в системе|System default
+Aýdym gutarýança|До конца песни|End of song
+Jaň sazy goýuldy|Мелодия звонка установлена|Ringtone set
+Rugsat berilmedi|Разрешение не выдано|Permission not granted
+Jaň sazy goýlup bilinmedi|Не удалось установить мелодию|Could not set ringtone
 Adyny üýtget|Переименовать|Rename
 Pleýlisti poz|Удалить плейлист|Delete playlist
 + Täze pleýlist|+ Новый плейлист|+ New playlist
@@ -159,12 +169,26 @@ fun Text(
     fontWeight = fontWeight, maxLines = maxLines, overflow = overflow
 )
 
-fun setRingtone(context: Context, uri: Uri) {
-    if (Settings.System.canWrite(context))
+// Rugsat ýok bolsa sorap, gaýdyp gelende özi goýýar we netijesini habar berýär
+@Composable
+fun rememberRingtone(): (Uri) -> Unit {
+    val context = LocalContext.current
+    var pending by rememberSaveable { mutableStateOf<String?>(null) }
+    fun say(text: String) =
+        android.widget.Toast.makeText(context, tr(text), android.widget.Toast.LENGTH_SHORT).show()
+    fun set(uri: Uri) = say(runCatching {
         RingtoneManager.setActualDefaultRingtoneUri(context, RingtoneManager.TYPE_RINGTONE, uri)
-    else context.startActivity(
-        Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}"))
-    )
+    }.fold({ "Jaň sazy goýuldy" }, { "Jaň sazy goýlup bilinmedi" }))
+    val ask = rememberLauncherForActivityResult(ActivityResultContracts.StartActivityForResult()) {
+        pending?.let { if (Settings.System.canWrite(context)) set(Uri.parse(it)) else say("Rugsat berilmedi") }
+        pending = null
+    }
+    return { uri ->
+        if (Settings.System.canWrite(context)) set(uri) else {
+            pending = uri.toString()
+            ask.launch(Intent(Settings.ACTION_MANAGE_WRITE_SETTINGS, Uri.parse("package:${context.packageName}")))
+        }
+    }
 }
 
 @Composable
@@ -258,7 +282,13 @@ fun Lyrics(id: String, pos: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
     }
     val now = lines.indexOfLast { it.first in 0..pos }
     val state = rememberLazyListState()
-    LaunchedEffect(now) { if (now > 2) state.animateScrollToItem(now - 2) }
+    // Ulanyjy özi aýlasa, 4 sekunt garaşýar
+    val dragged by state.interactionSource.collectIsDraggedAsState()
+    var paused by remember { mutableStateOf(false) }
+    LaunchedEffect(dragged) {
+        if (dragged) paused = true else if (paused) { kotlinx.coroutines.delay(4000); paused = false }
+    }
+    LaunchedEffect(now, paused) { if (!paused && now >= 0) state.animateScrollToItem(maxOf(now - 2, 0)) }
     Screen("Sözler", onClose) {
         if (lines.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth(),
             Arrangement.Center, Alignment.CenterHorizontally) {
@@ -269,7 +299,7 @@ fun Lyrics(id: String, pos: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
             itemsIndexed(lines) { i, line ->
                 Text(line.second.ifEmpty { "♪" }, translate = false, modifier =
                     Modifier.fillMaxWidth()
-                        .clickable(enabled = line.first >= 0) { onSeek(line.first) }
+                        .clickable(enabled = line.first >= 0) { paused = false; onSeek(line.first) }
                         .padding(vertical = 10.dp),
                     color = if (i == now) MaterialTheme.colorScheme.primary else muted(),
                     fontSize = if (i == now) 24.sp else 19.sp,
