@@ -82,7 +82,7 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
                 if (player != null && current != null) {
                     BackHandler { full = false }
                     Surface(color = MaterialTheme.colorScheme.background) {
-                        FullPlayer(player, current, now, { queue = true }) { full = false }
+                        FullPlayer(player, songs, current, now, { queue = true }) { full = false }
                         if (queue) Queue(player, now) { queue = false }
                     }
                 }
@@ -95,8 +95,7 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
 private fun MiniPlayer(player: Player, item: MediaItem, tick: Int, onOpen: () -> Unit) {
     val pos = position(player, tick)
     val part = (pos.toFloat() / length(player)).coerceIn(0f, 1f)
-    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
-        LinearBar(part)
+    Column(Modifier.padding(10.dp).clip(CircleShape).background(MaterialTheme.colorScheme.surfaceVariant)) {
         Row(Modifier.clickable(onClick = onOpen).pointerInput(player) {
             // Çepe: indiki, saga: öňki
             var total = 0f
@@ -109,7 +108,10 @@ private fun MiniPlayer(player: Player, item: MediaItem, tick: Int, onOpen: () ->
             ) { _, x -> total += x }
         }.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
             verticalAlignment = Alignment.CenterVertically) {
-            Thumb(item, Modifier.size(52.dp))
+            Box(contentAlignment = Alignment.Center) {
+                Disc(item, player.isPlaying, Modifier.size(56.dp))
+                CircularProgressIndicator({ part }, Modifier.size(56.dp), strokeWidth = 2.dp)
+            }
             Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Title(item) }
             Control(if (player.isPlaying) 1 else 0, 56.dp) { toggle(player) }
             Spacer(Modifier.width(10.dp))
@@ -132,14 +134,6 @@ fun Title(s: MediaItem, big: Boolean = false, color: Color = Color.Unspecified) 
         maxLines = 1, overflow = TextOverflow.Ellipsis)
 }
 
-@Composable
-private fun LinearBar(part: Float) {
-    Box(Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.outline)) {
-        Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
-            .background(MaterialTheme.colorScheme.primary))
-    }
-}
-
 private fun toggle(p: Player) {
     if (p.isPlaying) p.pause() else {
         if (p.playbackState == Player.STATE_ENDED) p.seekTo(0)
@@ -148,13 +142,17 @@ private fun toggle(p: Player) {
 }
 
 @Composable
-private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Unit, onClose: () -> Unit) {
+private fun FullPlayer(p: Player, songs: List<MediaItem>, item: MediaItem, tick: Int, onQueue: () -> Unit, onClose: () -> Unit) {
     val pos = position(p, tick)
     val dur = length(p)
     val accent = MaterialTheme.colorScheme.primary
     var sound by remember { mutableStateOf(false) }
     if (sound) SoundDialog(p) { sound = false }
     var lyrics by remember { mutableStateOf(false) }
+    var eq by remember { mutableStateOf(false) }
+    if (eq) EqScreen { eq = false }
+    var menu by remember { mutableStateOf(false) }
+    var styles by remember { mutableStateOf(false) }
     if (lyrics) Lyrics(item.mediaId, pos, { p.seekTo(it) }) { lyrics = false }
     val colors = MaterialTheme.colorScheme
     val track = colors.outline
@@ -165,16 +163,22 @@ private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Uni
     val top: @Composable () -> Unit = {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Ic(Ikon.collapse, "Yza", onClick = onClose)
-            Ic(Ikon.equalizer, "Ses") { sound = true }
-            Ic(Ikon.lyrics, "Sözler") { lyrics = true }
-            Ic(Ikon.queue, "Nobat", onClick = onQueue)
+            Row {
+                Ic(Ikon.theme, "Gornus") { styles = true }
+                Ic(Ikon.equalizer, "Ekwalayzer") { eq = true }
+                Ic(Ikon.more, "Menyu") { menu = true }
+            }
         }
     }
     val badge: @Composable () -> Unit = { SleepBadge { sound = true } }
     val cover: @Composable (Modifier) -> Unit = { m ->
         Box(m.padding(8.dp), Alignment.Center) {
-            Cover(item, Modifier.aspectRatio(1f),
-                { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
+            when (Look.style) {
+                1 -> Vinyl(item, p.isPlaying, Modifier.aspectRatio(1f))
+                2 -> Cassette(item, p.isPlaying, Modifier.aspectRatio(1.2f))
+                else -> Cover(item, Modifier.aspectRatio(1f),
+                    { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
+            }
         }
     }
     val controls: @Composable () -> Unit = {
@@ -237,8 +241,11 @@ private fun FullPlayer(p: Player, item: MediaItem, tick: Int, onQueue: () -> Uni
                 listOf("Gaýtalama ýok", "Birini gaýtala", "Hemmesini gaýtala")[p.repeatMode], if (p.repeatMode == 0) muted() else accent) {
                 p.repeatMode = (p.repeatMode + 1) % 3
             }
+            Ic(Ikon.queue, "Nobat", onClick = onQueue)
         }
     }
+    if (styles) Styles(item) { styles = false }
+    if (menu) PlayerMenu(p, songs, item, { sound = true }, { lyrics = true }) { menu = false }
     BoxWithConstraints(Modifier.fillMaxSize()
         .offset { IntOffset(0, drag.toInt()) }
         .pointerInput(Unit) {
