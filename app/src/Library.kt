@@ -4,6 +4,8 @@
 package tm.partsez.player
 
 import androidx.compose.runtime.saveable.rememberSaveable
+import androidx.compose.runtime.saveable.rememberSaveableStateHolder
+import androidx.compose.foundation.lazy.grid.rememberLazyGridState
 import androidx.compose.ui.platform.LocalConfiguration
 import androidx.compose.ui.text.buildAnnotatedString
 import androidx.compose.ui.text.withStyle
@@ -96,7 +98,7 @@ fun Library(
     fun chosen() = lib.filter { it.mediaId in selected }
     fun say(text: String) =
         android.widget.Toast.makeText(context, tr(text), android.widget.Toast.LENGTH_SHORT).show()
-    val listState = rememberLazyListState()
+    val scrolls = rememberSaveableStateHolder()
     var sortOpen by remember { mutableStateOf(false) }
     var removing by remember { mutableStateOf<String?>(null) }
 
@@ -107,17 +109,21 @@ fun Library(
         if (tab == 1) s.mediaMetadata.albumTitle.toString()
         else s.mediaMetadata.extras?.getString("folder").orEmpty()
 
-    val found = lib.filter {
-        "${it.mediaMetadata.title} ${it.mediaMetadata.artist}".contains(query, true)
+    val found = remember(lib, query) {
+        lib.filter {
+            listOf(it.mediaMetadata.title, it.mediaMetadata.artist, it.mediaMetadata.albumTitle,
+                it.mediaMetadata.extras?.getString("folder"))
+                .any { field -> field?.toString()?.contains(query, true) == true }
+        }
     }
-    val shown = when (tab) {
+    val shown = remember(found, tab, group, sort, fav, recent, rev) { when (tab) {
         1, 2 -> sorted(found.filter { groupOf(it) == group }, sort)
         3 -> sorted(found.filter { it.mediaId in fav }, sort)
         4 -> sorted(found, 2).take(50)
         5 -> recent.mapNotNull { id -> found.find { it.mediaId == id } }
         6 -> store.playlist(group.orEmpty()).mapNotNull { id -> found.find { it.mediaId == id } }
         else -> sorted(found, sort)
-    }
+    } }
     val grouped = (tab == 1 || tab == 2 || tab == 6) && group == null
     if (group != null) BackHandler { group = null }
     if (selected.isNotEmpty()) BackHandler { selected = emptySet() }
@@ -130,7 +136,7 @@ fun Library(
                 withStyle(SpanStyle(if (Look.light) Color(0xFFD84315) else Color(0xFF00E5FF))) { append("Mp3") }
             }, Modifier.weight(1f), fontSize = if (wide) 22.sp else 30.sp, fontWeight = FontWeight.Black)
             Ic(Ikon.settings, "Sazla") { settings = true }
-            if (tab < 4) Box {
+            if (tab == 0 || tab == 3 || (tab in 1..2 && group != null)) Box {
                 TextButton({ sortOpen = true }) {
                     Icon(Ikon.sort, null, Modifier.size(20.dp))
                     Spacer(Modifier.width(6.dp))
@@ -182,7 +188,7 @@ fun Library(
         }
         group?.let { name ->
             Row(Modifier.horizontalScroll(rememberScrollState())) {
-                TextButton({ group = null }) { Text("${tr("Yza")}: ${tr(name)}") }
+                TextButton({ group = null }) { Text("${tr("Yza")}: ${named(name)}", translate = false) }
                 if (tab == 6) {
                     TextButton({ naming = name }) { Text("Adyny üýtget") }
                     TextButton({ removing = name }) { Text("Pleýlisti poz") }
@@ -211,6 +217,9 @@ fun Library(
                 }
             ) { _, x -> total += x }
         }) {
+            scrolls.SaveableStateProvider("$tab/${group.orEmpty()}") {
+            val listState = rememberLazyListState()
+            val gridState = rememberLazyGridState()
             val empty = if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty())
                 else shown.isEmpty()
             if (!granted) Hint("Aýdymlara rugsat gerek",
@@ -231,7 +240,7 @@ fun Library(
                 else -> "Telefona MP3 goşuň ýa-da Sazlamalarda süzgüçleri barlaň"
             }) {}
             if (grouped && tab == 1) LazyVerticalGrid(
-                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(),
+                GridCells.Adaptive(150.dp), Modifier.fillMaxSize(), gridState,
                 contentPadding = PaddingValues(12.dp),
                 horizontalArrangement = Arrangement.spacedBy(12.dp),
                 verticalArrangement = Arrangement.spacedBy(16.dp)
@@ -239,7 +248,7 @@ fun Library(
                 items(groups, key = { it.first }) { (name, list) ->
                     Column(Modifier.clickable { group = name }) {
                         Thumb(list.first(), Modifier.fillMaxWidth().aspectRatio(1f), 400)
-                        Text(name, Modifier.padding(top = 8.dp), fontSize = 15.sp,
+                        Text(named(name), Modifier.padding(top = 8.dp), translate = false, fontSize = 15.sp,
                             fontWeight = FontWeight.SemiBold, maxLines = 1,
                             overflow = TextOverflow.Ellipsis)
                         Text("${list.size}", color = Color.Gray, fontSize = 13.sp)
@@ -252,7 +261,7 @@ fun Library(
                 if (grouped) items(groups.size) { index ->
                     val (name, list) = groups[index]
                     Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
-                        Text(name, Modifier.weight(1f))
+                        Text(named(name), Modifier.weight(1f), translate = false)
                         Text("${list.size}", color = Color.Gray)
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
@@ -293,6 +302,7 @@ fun Library(
                 if ((tab != 0 && tab != 3) || sort == 2) "" else shown.getOrNull(i)?.mediaMetadata
                     ?.let { if (sort == 1) it.artist else it.title }
                     ?.toString()?.take(1)?.uppercase().orEmpty()
+            }
             }
         }
         if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth()
@@ -338,7 +348,7 @@ fun Library(
         AlertDialog(
             onDismissRequest = { removing = null },
             title = { Text("Pleýlist pozulsynmy?") },
-            text = { Text(name) },
+            text = { Text(name, translate = false) },
             confirmButton = {
                 TextButton({
                     store.removePlaylist(name); removing = null; group = null; rev++
