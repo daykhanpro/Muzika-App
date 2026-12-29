@@ -77,7 +77,7 @@ fun rememberDeleter(onDone: (Set<String>) -> Unit): (List<MediaItem>) -> Unit {
     LaunchedEffect(retry) { if (retry > 0) legacy() }
     var confirm by remember { mutableStateOf(false) }
     if (confirm) AlertDialog(
-        onDismissRequest = { confirm = false }, shape = RectangleShape,
+        onDismissRequest = { confirm = false },
         title = { Text("${pending.size} ${tr("aýdym pozulsynmy?")}") },
         confirmButton = { TextButton({ confirm = false; legacy() }) { Text("Poz") } },
         dismissButton = { TextButton({ confirm = false }) { Text("Ýok") } }
@@ -97,7 +97,7 @@ fun NameDialog(old: String, taken: List<String>, onClose: () -> Unit, onSave: (S
     var name by remember { mutableStateOf(old) }
     val exists = name.trim() != old && name.trim() in taken
     AlertDialog(
-        onDismissRequest = onClose, shape = RectangleShape,
+        onDismissRequest = onClose,
         title = { Text("Pleýlistiň ady") },
         text = {
             TextField(name, { name = it }, singleLine = true, isError = exists,
@@ -115,7 +115,7 @@ fun PlaylistPicker(lists: List<String>, onClose: () -> Unit, onPick: (String) ->
     var creating by remember { mutableStateOf(false) }
     if (creating) NameDialog("", lists, { creating = false }, onPick)
     else AlertDialog(
-        onDismissRequest = onClose, shape = RectangleShape,
+        onDismissRequest = onClose,
         title = { Text("Haýsy pleýliste?") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
@@ -141,7 +141,7 @@ fun Settings(store: Store, songs: List<MediaItem>, onChange: () -> Unit, onClose
             SwitchLine("Ýagty tema", Look.light) {
                 Look.light = !Look.light; store.setFlag("light", Look.light); onChange()
             }
-            SwitchLine("AMOLED gara tema", Look.amoled) {
+            SwitchLine("AMOLED gara tema", Look.amoled, enabled = !Look.light) {
                 Look.amoled = !Look.amoled; store.setFlag("amoled", Look.amoled); onChange()
             }
             SwitchLine("Uly düwmeli režim", Look.big) {
