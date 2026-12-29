@@ -145,6 +145,10 @@ fun Settings(store: Store, songs: List<MediaItem>, onChange: () -> Unit, onClose
         title = { Text("Sazlamalar") },
         text = {
             Column(Modifier.verticalScroll(rememberScrollState())) {
+                Line("Ýagty tema", Look.light) {
+                    Look.light = !Look.light
+                    store.setFlag("light", Look.light)
+                }
                 Line("AMOLED gara tema", Look.amoled) {
                     Look.amoled = !Look.amoled
                     store.setFlag("amoled", Look.amoled)
