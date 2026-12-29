@@ -89,6 +89,7 @@ class FadePlayer(private val raw: Player) : ForwardingPlayer(raw) {
 @Composable
 private fun SquareSlider(label: String, value: Float, onChange: (Float) -> Unit) {
     val color = MaterialTheme.colorScheme.primary
+    val track = MaterialTheme.colorScheme.outline
     val change by rememberUpdatedState(onChange)
     Canvas(Modifier.fillMaxWidth().height(28.dp)
         .semantics {
@@ -101,7 +102,7 @@ private fun SquareSlider(label: String, value: Float, onChange: (Float) -> Unit)
             detectHorizontalDragGestures { c, _ -> change((c.position.x / size.width).coerceIn(0f, 1f)) }
         }) {
         val y = size.height / 2
-        drawRect(Color(0xFF3A3A3A), topLeft = androidx.compose.ui.geometry.Offset(0f, y - 3f),
+        drawRect(track, topLeft = androidx.compose.ui.geometry.Offset(0f, y - 3f),
             size = Size(size.width, 6f))
         drawRect(color, topLeft = androidx.compose.ui.geometry.Offset(value * (size.width - 24f), 0f),
             size = Size(24f, size.height))
@@ -191,17 +192,17 @@ fun SoundDialog(p: Player, onClose: () -> Unit) {
                     val level = e.getBandLevel(i.toShort()).toInt()
                     val name = "${e.getCenterFreq(i.toShort()) / 1000} Hz"
                     Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text(name); Text("%+.1f dB".format(level / 100f), color = Color.Gray)
+                        Text(name); Text("%+.1f dB".format(level / 100f), color = muted())
                     }
                     SquareSlider(name, (level - min).toFloat() / (max - min)) {
                         set(i, (min + it * (max - min)).toInt())
                     }
                 }
                 TextButton({ bands.forEach { set(it, 0) }; setBass(0f) }) { Text("Nola getir") }
-            } ?: Text("Bu telefonda ekwalaýzer ýok", color = Color.Gray)
+            } ?: Text("Bu telefonda ekwalaýzer ýok", color = muted())
             if (Sound.bass != null) {
                 Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text("Bas"); Text("${(bass * 100).toInt()}%", color = Color.Gray)
+                    Text("Bas"); Text("${(bass * 100).toInt()}%", color = muted())
                 }
                 SquareSlider(tr("Bas"), bass) { setBass(it) }
             }
