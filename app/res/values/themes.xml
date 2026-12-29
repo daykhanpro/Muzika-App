@@ -6,6 +6,7 @@
     <style name="AppLight" parent="@android:style/Theme.Material.Light.NoActionBar">
         <item name="android:windowBackground">@color/start_light</item>
     </style>
+    <style name="AppSystem" parent="@style/AppLight"/>
     <color name="start_dark">#121212</color>
     <color name="start_light">#F6F6F8</color>
 </resources>
