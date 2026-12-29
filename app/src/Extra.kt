@@ -1,5 +1,16 @@
 package tm.partsez.player
 
+import androidx.compose.foundation.clickable
+import androidx.compose.foundation.selection.toggleable
+import androidx.compose.material3.*
+import androidx.compose.ui.Alignment
+import androidx.compose.ui.platform.LocalView
+import androidx.compose.ui.semantics.Role
+import androidx.compose.ui.unit.sp
+import androidx.compose.ui.window.Dialog
+import androidx.compose.ui.window.DialogProperties
+import androidx.compose.ui.window.DialogWindowProvider
+import androidx.core.view.WindowCompat
 import android.content.Context
 import android.content.Intent
 import android.media.RingtoneManager
@@ -11,13 +22,9 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.lazy.rememberLazyListState
-import androidx.compose.material3.AlertDialog
-import androidx.compose.material3.MaterialTheme
-import androidx.compose.material3.TextButton
 import androidx.compose.runtime.*
 import androidx.compose.ui.Modifier
 import androidx.compose.ui.graphics.Color
-import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
 import androidx.compose.ui.text.style.TextOverflow
@@ -91,6 +98,49 @@ Statistika|Статистика|Statistics
 Gizlenýän papkalar|Скрытые папки|Hidden folders
 Aýdym ýok|Нет песен|No songs
 Faýl saýla|Выбрать файл|Choose file
+Näbelli|Неизвестно|Unknown
+Yza|Назад|Back
+Adyny üýtget|Переименовать|Rename
+Pleýlisti poz|Удалить плейлист|Delete playlist
++ Täze pleýlist|+ Новый плейлист|+ New playlist
++ Täze|+ Новый|+ New
+Pleýlistden aýyr|Убрать из плейлиста|Remove from playlist
+Pleýliste|В плейлист|To playlist
+Halanlara|В избранное|To favorites
+Haýsy pleýliste?|В какой плейлист?|Which playlist?
+Pleýlistiň ady|Название плейлиста|Playlist name
+Ýok|Нет|No
+aýdym pozulsynmy?|песен удалить?|songs: delete?
+Arassala|Очистить|Clear
+Menýu|Меню|Menu
+Çal|Играть|Play
+Duruz|Пауза|Pause
+Öňki|Предыдущая|Previous
+Indiki|Следующая|Next
+Garyşyk açyk|Вперемешку: вкл|Shuffle on
+Garyşyk öçük|Вперемешку: выкл|Shuffle off
+Aýdymyň ýeri|Позиция|Seek position
+Aýdymyň suraty|Обложка|Cover art
+Nobatdan aýyr|Убрать из очереди|Remove from queue
+Süýşürmek|Перетащить|Drag to reorder
+Öçük|Выкл|Off
+min|мин|min
+Galan wagt|Осталось|Time left
+A nokadyny belle|Отметить точку A|Set point A
+B nokadyny belle|Отметить точку B|Set point B
+A–B öçür|Сбросить A–B|Clear A–B
+Ýumşak geçiş|Плавный переход|Smooth fade
+Bas|Бас|Bass
+Ekwalaýzer|Эквалайзер|Equalizer
+Tekiz|Ровно|Flat
+Rok|Рок|Rock
+Pop|Поп|Pop
+Wokal|Вокал|Vocal
+Nola getir|Сбросить|Reset
+Bu telefonda ekwalaýzer ýok|Эквалайзер не поддерживается|No equalizer on this phone
+Heniz maglumat ýok|Пока нет данных|No data yet
+Sözler faýly saýlanmady|Файл с текстом не выбран|No lyrics file chosen
+Faýly okap bolmady|Не удалось прочитать файл|Could not read the file
 """.trim().lines().map { it.split("|") }.associateBy { it[0] }
 
 fun tr(text: String) = words[text]?.get(Look.lang) ?: text
@@ -114,23 +164,60 @@ fun setRingtone(context: Context, uri: Uri) {
 }
 
 @Composable
+fun Screen(title: String, onClose: () -> Unit, content: @Composable ColumnScope.() -> Unit) {
+    Dialog(onClose, DialogProperties(usePlatformDefaultWidth = false, decorFitsSystemWindows = false)) {
+        val view = LocalView.current
+        val light = Look.light
+        SideEffect {
+            (view.parent as? DialogWindowProvider)?.window?.let {
+                val bars = WindowCompat.getInsetsController(it, view)
+                bars.isAppearanceLightStatusBars = light
+                bars.isAppearanceLightNavigationBars = light
+            }
+        }
+        Surface(Modifier.fillMaxSize(), color = MaterialTheme.colorScheme.background) {
+            Column(Modifier.safeDrawingPadding().padding(horizontal = 16.dp)) {
+                Row(Modifier.padding(vertical = 8.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Ic(Ikon.collapse, "Yza", onClick = onClose)
+                    Text(title, fontSize = 22.sp, fontWeight = FontWeight.Bold)
+                }
+                content()
+            }
+        }
+    }
+}
+
+@Composable
+fun SwitchLine(text: String, on: Boolean, toggle: () -> Unit) {
+    Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { toggle() }.padding(vertical = 8.dp),
+        verticalAlignment = Alignment.CenterVertically) {
+        Text(text, Modifier.weight(1f))
+        Switch(on, null)
+    }
+}
+
+@Composable
+fun Choice(text: String, on: Boolean, onClick: () -> Unit) {
+    FilterChip(on, onClick, { Text(text) }, Modifier.padding(end = 8.dp))
+}
+
+@Composable
 fun Stats(store: Store, songs: List<MediaItem>, onClose: () -> Unit) {
-    val top = remember {
+    val top = remember(songs) {
         songs.map { it to store.level("n:${it.mediaId}") }.filter { it.second > 0 }
             .sortedByDescending { it.second }.take(20)
     }
-    AlertDialog(
-        onDismissRequest = onClose, shape = RectangleShape,
-        title = { Text("Statistika") },
-        confirmButton = { TextButton(onClose) { Text("Ýap") } },
-        text = {
-            LazyColumn {
-                itemsIndexed(top) { i, (s, n) ->
-                    Text("${i + 1}. ${s.mediaMetadata.title} — $n", Modifier.padding(vertical = 6.dp))
+    Screen("Statistika", onClose) {
+        if (top.isEmpty()) Text("Heniz maglumat ýok", color = Color.Gray)
+        LazyColumn {
+            itemsIndexed(top) { i, (s, n) ->
+                Row(Modifier.fillMaxWidth().padding(vertical = 10.dp)) {
+                    Text("${i + 1}. ${s.mediaMetadata.title}", Modifier.weight(1f))
+                    Text("$n", color = MaterialTheme.colorScheme.primary)
                 }
             }
         }
-    )
+    }
 }
 
 private val stamp = Regex("""\[(\d+):(\d+(?:\.\d+)?)]""")
@@ -140,10 +227,13 @@ private fun parse(text: String) = text.lines().flatMap { line ->
     stamp.findAll(line).map {
         (it.groupValues[1].toLong() * 60_000 + (it.groupValues[2].toDouble() * 1000).toLong()) to words
     }.toList()
-}.sortedBy { it.first }
+}.sortedBy { it.first }.ifEmpty {
+    // Wagt belgisi ýok faýl: diňe tekst
+    text.lines().filter { it.isNotBlank() && !it.startsWith("[") }.map { -1L to it }
+}
 
 @Composable
-fun Lyrics(id: String, pos: Long, onClose: () -> Unit) {
+fun Lyrics(id: String, pos: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
     val context = LocalContext.current
     val prefs = remember { context.getSharedPreferences("lrc", Context.MODE_PRIVATE) }
     var file by remember(id) { mutableStateOf(prefs.getString(id, null)) }
@@ -159,21 +249,28 @@ fun Lyrics(id: String, pos: Long, onClose: () -> Unit) {
             parse(context.contentResolver.openInputStream(Uri.parse(file))!!.bufferedReader().use { it.readText() })
         }.getOrDefault(emptyList())
     }
-    val now = lines.indexOfLast { it.first <= pos }
+    val now = lines.indexOfLast { it.first in 0..pos }
     val state = rememberLazyListState()
     LaunchedEffect(now) { if (now > 2) state.animateScrollToItem(now - 2) }
-    AlertDialog(
-        onDismissRequest = onClose, shape = RectangleShape,
-        title = { Text("Sözler") },
-        confirmButton = { TextButton(onClose) { Text("Ýap") } },
-        dismissButton = { TextButton({ pick.launch(arrayOf("*/*")) }) { Text("Faýl saýla") } },
-        text = {
-            LazyColumn(Modifier.height(320.dp), state) {
-                itemsIndexed(lines) { i, line ->
-                    Text(line.second, Modifier.padding(vertical = 6.dp),
-                        if (i == now) MaterialTheme.colorScheme.primary else Color.Gray)
-                }
+    Screen("Sözler", onClose) {
+        if (lines.isEmpty()) Column(Modifier.weight(1f).fillMaxWidth(),
+            Arrangement.Center, Alignment.CenterHorizontally) {
+            Icon(Ikon.lyrics, null, Modifier.size(64.dp), Color.Gray)
+            Text(if (file == null) "Sözler faýly saýlanmady" else "Faýly okap bolmady",
+                Modifier.padding(16.dp), Color.Gray)
+        } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state) {
+            itemsIndexed(lines) { i, line ->
+                Text(line.second.ifEmpty { "♪" },
+                    Modifier.fillMaxWidth()
+                        .clickable(enabled = line.first >= 0) { onSeek(line.first) }
+                        .padding(vertical = 10.dp),
+                    if (i == now) MaterialTheme.colorScheme.primary else Color.Gray,
+                    fontSize = if (i == now) 24.sp else 19.sp,
+                    fontWeight = if (i == now) FontWeight.Bold else null)
             }
         }
-    )
+        Button({ pick.launch(arrayOf("*/*")) }, Modifier.fillMaxWidth().padding(vertical = 8.dp)) {
+            Text("Faýl saýla")
+        }
+    }
 }
