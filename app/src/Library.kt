@@ -4,6 +4,12 @@ package tm.partsez.player
 
 import androidx.activity.compose.BackHandler
 import androidx.compose.foundation.*
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.lazy.grid.GridCells
+import androidx.compose.foundation.lazy.grid.LazyVerticalGrid
+import androidx.compose.foundation.lazy.grid.items
+import androidx.compose.ui.input.pointer.pointerInput
+import androidx.compose.ui.text.style.TextOverflow
 import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
@@ -99,7 +105,7 @@ fun Library(
 
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
-            Text("Kitaphana", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Black)
+            Text("Kitaphana", Modifier.weight(1f), fontSize = 30.sp, fontWeight = FontWeight.Black)
             Ic(Ikon.settings, "Sazla") { settings = true }
             if (tab < 4) TextButton({ sort = (sort + 1) % 3; store.sort = sort }) {
                 Icon(Ikon.sort, null, Modifier.size(20.dp))
@@ -109,7 +115,7 @@ fun Library(
         }
         BasicTextField(
             query, { query = it }, singleLine = true,
-            textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 16.sp),
+            textStyle = LocalTextStyle.current.copy(color = MaterialTheme.colorScheme.onBackground, fontSize = 16.sp),
             cursorBrush = SolidColor(accent),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
                 .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
@@ -125,10 +131,20 @@ fun Library(
                 }
             }
         )
-        Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
+        ScrollableTabRow(
+            selectedTabIndex = tab, edgePadding = 8.dp,
+            containerColor = Color.Transparent, divider = {}
+        ) {
             tabs.forEachIndexed { i, name ->
-                Text(name, Modifier.clickable { tab = i; group = null; selected = emptySet() }.padding(12.dp),
-                    if (tab == i) accent else Color.Gray)
+                Tab(
+                    selected = tab == i,
+                    onClick = { tab = i; group = null; selected = emptySet() },
+                    selectedContentColor = accent, unselectedContentColor = Color.Gray,
+                    text = {
+                        Text(name, fontSize = 14.sp,
+                            fontWeight = if (tab == i) FontWeight.Bold else FontWeight.Medium)
+                    }
+                )
             }
         }
         group?.let { name ->
@@ -141,18 +157,49 @@ fun Library(
             }
         }
         if (tab == 6 && group == null) TextButton({ naming = "" }) { Text("+ Täze pleýlist") }
-        Box(Modifier.weight(1f).fillMaxWidth()) {
+        val groups = when {
+            !grouped -> emptyList()
+            tab == 6 -> playlists.map { n ->
+                val ids = store.playlist(n)
+                n to found.filter { it.mediaId in ids }
+            }
+            else -> found.groupBy { groupOf(it) }.toList().sortedBy { it.first }
+        }
+        // Çepe ýa saga süýşürip bölüm çalyşmak
+        Box(Modifier.weight(1f).fillMaxWidth().pointerInput(Unit) {
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = {
+                    val next = if (total < -150) tab + 1 else if (total > 150) tab - 1 else tab
+                    if (next != tab && next in tabs.indices && selected.isEmpty()) {
+                        tab = next; group = null
+                    }
+                }
+            ) { _, x -> total += x }
+        }) {
             if (!granted) Button(onAsk, Modifier.align(Alignment.Center), shape = RectangleShape) {
                 Text("Aýdymlara rugsat ber")
             } else if (if (grouped) (if (tab == 6) playlists.isEmpty() else found.isEmpty()) else shown.isEmpty())
                 Text("Aýdym ýok", Modifier.align(Alignment.Center), Color.Gray)
-            LazyColumn(Modifier.fillMaxSize()) {
-                if (grouped) items(
-                    if (tab == 6) playlists.map { n ->
-                        val ids = store.playlist(n)
-                        n to found.filter { it.mediaId in ids }
-                    } else found.groupBy { groupOf(it) }.toList().sortedBy { it.first }
-                ) { (name, list) ->
+            if (grouped && tab == 1) LazyVerticalGrid(
+                GridCells.Fixed(2), Modifier.fillMaxSize(),
+                contentPadding = PaddingValues(12.dp),
+                horizontalArrangement = Arrangement.spacedBy(12.dp),
+                verticalArrangement = Arrangement.spacedBy(16.dp)
+            ) {
+                items(groups, key = { it.first }) { (name, list) ->
+                    Column(Modifier.clickable { group = name }) {
+                        Thumb(list.first(), Modifier.fillMaxWidth().aspectRatio(1f), 400)
+                        Text(name, Modifier.padding(top = 8.dp), fontSize = 15.sp,
+                            fontWeight = FontWeight.SemiBold, maxLines = 1,
+                            overflow = TextOverflow.Ellipsis)
+                        Text("${list.size}", color = Color.Gray, fontSize = 13.sp)
+                    }
+                }
+            } else LazyColumn(Modifier.fillMaxSize()) {
+                if (grouped) items(groups.size) { index ->
+                    val (name, list) = groups[index]
                     Row(Modifier.fillMaxWidth().clickable { group = name }.padding(16.dp)) {
                         Text(name, Modifier.weight(1f))
                         Text("${list.size}", color = Color.Gray)
@@ -160,7 +207,7 @@ fun Library(
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 } else itemsIndexed(shown, key = { _, s -> s.mediaId }) { i, s ->
                     Row(Modifier.fillMaxWidth().height(64.dp)
-                        .background(if (s.mediaId in selected) Color(0xFF33401A) else Color.Transparent)
+                        .background(if (s.mediaId in selected) accent.copy(alpha = 0.2f) else Color.Transparent)
                         .combinedClickable(
                         enabled = player != null,
                         onClick = {
@@ -172,10 +219,17 @@ fun Library(
                     ), verticalAlignment = Alignment.CenterVertically) {
                         Box(Modifier.width(4.dp).fillMaxHeight()
                             .background(if (s.mediaId == current?.mediaId) accent else Color.Transparent))
-                        if (s.mediaId == current?.mediaId) Box(Modifier.width(48.dp).padding(start = 12.dp)) {
-                            Bars(playing, Modifier)
-                        } else Text("${i + 1}", Modifier.width(48.dp).padding(start = 12.dp), Color.Gray)
-                        Column(Modifier.weight(1f)) { Title(s) }
+                        Box(Modifier.padding(start = 12.dp).size(48.dp),
+                            contentAlignment = Alignment.Center) {
+                            Thumb(s, Modifier.fillMaxSize())
+                            if (s.mediaId == current?.mediaId) Box(
+                                Modifier.background(Color(0x99000000)).padding(6.dp)
+                            ) { Bars(playing, Modifier) }
+                        }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Title(s, color = if (s.mediaId == current?.mediaId) accent
+                                else Color.Unspecified)
+                        }
                         Text(time(s.mediaMetadata.durationMs ?: 0),
                             Modifier.padding(start = 12.dp), Color.Gray)
                         if (selected.isEmpty()) Ic(Ikon.more, "Menýu", Color.Gray) { menu = s }
