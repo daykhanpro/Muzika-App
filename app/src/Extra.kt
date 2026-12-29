@@ -145,13 +145,17 @@ Faýly okap bolmady|Не удалось прочитать файл|Could not re
 
 fun tr(text: String) = words[text]?.get(Look.lang) ?: text
 
+// Aýdym, papka, pleýlist atlary terjime edilmeýär; diňe programmanyň "Näbelli" sözi terjime edilýär
+fun named(name: String) = if (name == "Näbelli") tr(name) else name
+
 @Composable
 fun Text(
     text: String, modifier: Modifier = Modifier, color: Color = Color.Unspecified,
     fontSize: TextUnit = TextUnit.Unspecified, fontWeight: FontWeight? = null,
-    maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip
+    maxLines: Int = Int.MAX_VALUE, overflow: TextOverflow = TextOverflow.Clip,
+    translate: Boolean = true
 ) = androidx.compose.material3.Text(
-    words[text]?.get(Look.lang) ?: text, modifier, color = color, fontSize = fontSize,
+    if (translate) tr(text) else text, modifier, color = color, fontSize = fontSize,
     fontWeight = fontWeight, maxLines = maxLines, overflow = overflow
 )
 
@@ -188,10 +192,10 @@ fun Screen(title: String, onClose: () -> Unit, content: @Composable ColumnScope.
 }
 
 @Composable
-fun SwitchLine(text: String, on: Boolean, toggle: () -> Unit) {
+fun SwitchLine(text: String, on: Boolean, translate: Boolean = true, toggle: () -> Unit) {
     Row(Modifier.fillMaxWidth().toggleable(on, role = Role.Switch) { toggle() }.padding(vertical = 8.dp),
         verticalAlignment = Alignment.CenterVertically) {
-        Text(text, Modifier.weight(1f))
+        Text(text, Modifier.weight(1f), translate = translate)
         Switch(on, null)
     }
 }
@@ -260,11 +264,11 @@ fun Lyrics(id: String, pos: Long, onSeek: (Long) -> Unit, onClose: () -> Unit) {
                 Modifier.padding(16.dp), Color.Gray)
         } else LazyColumn(Modifier.weight(1f).fillMaxWidth(), state) {
             itemsIndexed(lines) { i, line ->
-                Text(line.second.ifEmpty { "♪" },
+                Text(line.second.ifEmpty { "♪" }, translate = false, modifier =
                     Modifier.fillMaxWidth()
                         .clickable(enabled = line.first >= 0) { onSeek(line.first) }
                         .padding(vertical = 10.dp),
-                    if (i == now) MaterialTheme.colorScheme.primary else Color.Gray,
+                    color = if (i == now) MaterialTheme.colorScheme.primary else Color.Gray,
                     fontSize = if (i == now) 24.sp else 19.sp,
                     fontWeight = if (i == now) FontWeight.Bold else null)
             }
