@@ -47,5 +47,6 @@ object Ikon {
     val ringtone by lazy { icon("ringtone", "M6,16V10C6,6.700 8.700,4 12,4C15.300,4 18,6.700 18,10V16L20,18H4zM10,21H14") }
     val folder by lazy { icon("folder", "M3,7Q3,5 5,5H9L11,7.500H19Q21,7.500 21,9.500V17Q21,19 19,19H5Q3,19 3,17z") }
     val album by lazy { icon("album", "M3,12a9,9 0 1,0 18,0a9,9 0 1,0 -18,0zM9.5,12a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0z") }
+    val theme by lazy { icon("theme", "M8,4L3,8L5.5,11L7,10V20H17V10L18.5,11L21,8L16,4Q12,8 8,4z") }
     val music by lazy { icon("music", "M9,18V6L19,4V16M4.0,18a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0zM14.0,16a2.5,2.5 0 1,0 5.0,0a2.5,2.5 0 1,0 -5.0,0z") }
 }
