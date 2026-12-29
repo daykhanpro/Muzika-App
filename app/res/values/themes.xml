@@ -1,0 +1,11 @@
+<?xml version="1.0" encoding="utf-8"?>
+<resources>
+    <style name="AppDark" parent="@android:style/Theme.Material.NoActionBar">
+        <item name="android:windowBackground">@color/start_dark</item>
+    </style>
+    <style name="AppLight" parent="@android:style/Theme.Material.Light.NoActionBar">
+        <item name="android:windowBackground">@color/start_light</item>
+    </style>
+    <color name="start_dark">#121212</color>
+    <color name="start_light">#F6F6F8</color>
+</resources>
