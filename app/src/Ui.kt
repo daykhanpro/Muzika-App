@@ -1,11 +1,17 @@
 package tm.partsez.player
 
 import androidx.activity.compose.BackHandler
+import androidx.compose.animation.AnimatedVisibility
+import androidx.compose.animation.slideInVertically
+import androidx.compose.animation.slideOutVertically
+import androidx.compose.foundation.gestures.detectHorizontalDragGestures
+import androidx.compose.foundation.gestures.detectVerticalDragGestures
+import androidx.compose.foundation.shape.RoundedCornerShape
+import androidx.compose.ui.draw.clip
+import androidx.compose.ui.unit.IntOffset
 import androidx.compose.foundation.*
 import androidx.compose.foundation.gestures.detectTapGestures
 import androidx.compose.foundation.layout.*
-import androidx.compose.foundation.lazy.LazyColumn
-import androidx.compose.foundation.lazy.itemsIndexed
 import androidx.compose.foundation.shape.CircleShape
 import androidx.compose.ui.draw.shadow
 import androidx.compose.foundation.text.BasicTextField
@@ -56,27 +62,48 @@ fun App(player: Player?, songs: List<MediaItem>, granted: Boolean, onChanged: ()
     }
 
     Surface(color = MaterialTheme.colorScheme.background) {
-        Column(Modifier.fillMaxSize().safeDrawingPadding()) {
-            key(now) {} // read here so play state updates while paused
-            if (full && player != null && current != null) {
-                BackHandler { full = false }
-                Box {
-                    FullPlayer(player, current, pos, dur, now, { queue = true }) { full = false }
-                    if (queue) Queue(player, now) { queue = false }
-                }
-                return@Column
+        Box(Modifier.fillMaxSize().safeDrawingPadding()) {
+            Column(Modifier.fillMaxSize()) {
+                Library(player, songs, granted, current, now, onAsk, onChanged, Modifier.weight(1f))
+                if (player != null && current != null) MiniPlayer(player, current, part) { full = true }
             }
-            Library(player, songs, granted, current, now, onAsk, onChanged, Modifier.weight(1f))
-            if (player != null && current != null) {
-                LinearBar(part)
-                Row(Modifier.background(MaterialTheme.colorScheme.surface).clickable { full = true }
-                    .padding(start = 16.dp, end = 8.dp, top = 8.dp, bottom = 8.dp), verticalAlignment = Alignment.CenterVertically) {
-                    Column(Modifier.weight(1f)) { Title(current) }
-                    Control(if (player.isPlaying) 1 else 0) { toggle(player) }
-                    Spacer(Modifier.width(12.dp))
-                    Control(3) { player.seekToNext() }
+            AnimatedVisibility(
+                full && player != null && current != null,
+                enter = slideInVertically { it }, exit = slideOutVertically { it }
+            ) {
+                if (player != null && current != null) {
+                    BackHandler { full = false }
+                    Surface(color = MaterialTheme.colorScheme.background) {
+                        FullPlayer(player, current, pos, dur, now, { queue = true }) { full = false }
+                        if (queue) Queue(player, now) { queue = false }
+                    }
                 }
             }
+        }
+    }
+}
+
+@Composable
+private fun MiniPlayer(player: Player, item: MediaItem, part: Float, onOpen: () -> Unit) {
+    Column(Modifier.background(MaterialTheme.colorScheme.surface)) {
+        LinearBar(part)
+        Row(Modifier.clickable(onClick = onOpen).pointerInput(player) {
+            // Çepe: indiki, saga: öňki
+            var total = 0f
+            detectHorizontalDragGestures(
+                onDragStart = { total = 0f },
+                onDragEnd = {
+                    if (total < -120) player.seekToNext()
+                    else if (total > 120) player.seekToPreviousMediaItem()
+                }
+            ) { _, x -> total += x }
+        }.padding(start = 12.dp, end = 8.dp, top = 8.dp, bottom = 8.dp),
+            verticalAlignment = Alignment.CenterVertically) {
+            Thumb(item, Modifier.size(52.dp))
+            Column(Modifier.weight(1f).padding(horizontal = 12.dp)) { Title(item) }
+            Control(if (player.isPlaying) 1 else 0, 56.dp) { toggle(player) }
+            Spacer(Modifier.width(10.dp))
+            Control(3, 56.dp) { player.seekToNext() }
         }
     }
 }
@@ -97,8 +124,9 @@ fun Title(s: MediaItem, big: Boolean = false, color: Color = Color.Unspecified) 
 
 @Composable
 private fun LinearBar(part: Float) {
-    Box(Modifier.fillMaxWidth().height(2.dp).background(MaterialTheme.colorScheme.outline)) {
-        Box(Modifier.fillMaxWidth(part).fillMaxHeight().background(MaterialTheme.colorScheme.primary))
+    Box(Modifier.fillMaxWidth().height(4.dp).background(MaterialTheme.colorScheme.outline)) {
+        Box(Modifier.fillMaxWidth(part).fillMaxHeight().clip(RoundedCornerShape(topEnd = 4.dp, bottomEnd = 4.dp))
+            .background(MaterialTheme.colorScheme.primary))
     }
 }
 
@@ -118,35 +146,73 @@ private fun FullPlayer(p: Player, item: MediaItem, pos: Long, dur: Long, tick: I
     if (lyrics) Lyrics(item.mediaId, pos) { lyrics = false }
     val colors = MaterialTheme.colorScheme
     val track = colors.outline
+    val context = androidx.compose.ui.platform.LocalContext.current
+    val store = remember { Store(context) }
+    var drag by remember { mutableFloatStateOf(0f) }
+    val close by rememberUpdatedState(onClose)
     Column(Modifier.fillMaxSize()
+        .offset { IntOffset(0, drag.toInt()) }
+        .pointerInput(Unit) {
+            // Aşak süýşürip ýapmak
+            detectVerticalDragGestures(
+                onDragEnd = { if (drag > 250) close() else drag = 0f },
+                onDragCancel = { drag = 0f }
+            ) { _, y -> drag = (drag + y).coerceAtLeast(0f) }
+        }
+        .background(colors.background)
         .background(Brush.verticalGradient(listOf(accent.copy(alpha = 0.35f), colors.background)))
-        .verticalScroll(rememberScrollState()).padding(20.dp)) {
+        .padding(horizontal = 20.dp, vertical = 8.dp)) {
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
             Ic(Ikon.collapse, "Yza", onClick = onClose)
             Ic(Ikon.equalizer, "Ses") { sound = true }
             Ic(Ikon.lyrics, "Sözler") { lyrics = true }
             Ic(Ikon.queue, "Nobat", onClick = onQueue)
         }
-        if (!Look.big) Cover(item, Modifier.fillMaxWidth().aspectRatio(1f),
-            { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
-        Spacer(Modifier.height(20.dp))
-        Title(item, big = true)
-        val seed = item.mediaId.hashCode()
-        Canvas(Modifier.fillMaxWidth().padding(top = 16.dp).height(48.dp).pointerInput(item.mediaId, dur) {
-            detectTapGestures { p.seekTo((it.x / size.width * dur).toLong()) }
-        }) {
+        // Cover boş ýere görä kiçelýär, düwmeler hemişe görünýär
+        Box(Modifier.weight(1f).fillMaxWidth().padding(vertical = 8.dp), Alignment.Center) {
+            if (!Look.big) Cover(item, Modifier.aspectRatio(1f),
+                { p.seekToNextMediaItem() }, { p.seekToPreviousMediaItem() })
+        }
+        Row(verticalAlignment = Alignment.CenterVertically) {
+            Column(Modifier.weight(1f)) { Title(item, big = true) }
+            val liked = item.mediaId in Look.favorites
+            Ic(if (liked) Ikon.heart_filled else Ikon.heart, "Halanlarym",
+                if (liked) accent else colors.onSurface) {
+                Look.favorites =
+                    if (liked) Look.favorites - item.mediaId else Look.favorites + item.mediaId
+                store.favorites = Look.favorites
+            }
+        }
+        val wave by produceState<List<Float>?>(null, item.mediaId) {
+            value = null
+            value = waveform(context, item)
+        }
+        var scrub by remember(item.mediaId) { mutableStateOf<Float?>(null) }
+        val shown = scrub ?: (pos.toFloat() / dur).coerceIn(0f, 1f)
+        Canvas(Modifier.fillMaxWidth().padding(top = 12.dp).height(48.dp)
+            .pointerInput(item.mediaId, dur) {
+                detectTapGestures { p.seekTo((it.x / size.width * dur).toLong()) }
+            }
+            .pointerInput(item.mediaId, dur) {
+                detectHorizontalDragGestures(
+                    onDragStart = { scrub = (it.x / size.width).coerceIn(0f, 1f) },
+                    onDragEnd = { scrub?.let { p.seekTo((it * dur).toLong()) }; scrub = null },
+                    onDragCancel = { scrub = null }
+                ) { change, _ -> scrub = (change.position.x / size.width).coerceIn(0f, 1f) }
+            }) {
             val step = size.width / 48
             for (i in 0 until 48) {
-                val h = size.height * (0.25f + kotlin.random.Random(seed + i).nextFloat() * 0.75f)
-                drawRect(if (i < pos * 48 / dur) accent else track,
+                val level = wave?.getOrNull(i) ?: 0f
+                val h = size.height * (0.12f + level * 0.88f)
+                drawRect(if (i < shown * 48) accent else track,
                     Offset(i * step, (size.height - h) / 2), Size(step * 0.6f, h))
             }
         }
         Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-            Text(time(pos), color = Dim); Text(time(dur), color = Dim)
+            Text(time((shown * dur).toLong()), color = Dim); Text(time(dur), color = Dim)
         }
-        Row(Modifier.fillMaxWidth().padding(vertical = 16.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
-            val big = if (Look.big) 112.dp else 64.dp
+        Row(Modifier.fillMaxWidth().padding(vertical = 12.dp), Arrangement.SpaceEvenly, Alignment.CenterVertically) {
+            val big = if (Look.big) 112.dp else 72.dp
             Control(2, big) { p.seekToPrevious() }
             Control(if (p.isPlaying) 1 else 0, big) { toggle(p) }
             Control(3, big) { p.seekToNext() }
