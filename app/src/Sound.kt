@@ -30,12 +30,16 @@ object Sound {
     var sleepMin by mutableIntStateOf(0)
     var equalizer: Equalizer? = null
     var bass: BassBoost? = null
+    var wide: android.media.audiofx.Virtualizer? = null
 
     // Käbir telefonlar effektleri goldamaýar, şonuň üçin runCatching
     fun attach(session: Int, store: Store) {
         smooth = !store.flag("nofade")
         equalizer = runCatching { Equalizer(0, session).apply { enabled = true } }.getOrNull()
         bass = runCatching { BassBoost(0, session).apply { enabled = true } }.getOrNull()
+        wide = runCatching { android.media.audiofx.Virtualizer(0, session) }.getOrNull()
+        runCatching { wide?.setStrength(store.level("wide").toShort()) }
+        enable(!store.flag("eqoff"))
         equalizer?.let { e ->
             for (i in 0 until e.numberOfBands)
                 runCatching { e.setBandLevel(i.toShort(), store.level("eq$i").toShort()) }
@@ -43,7 +47,14 @@ object Sound {
         runCatching { bass?.setStrength(store.level("bass").toShort()) }
     }
 
+    fun enable(on: Boolean) {
+        runCatching { equalizer?.enabled = on }
+        runCatching { bass?.enabled = on }
+        runCatching { wide?.enabled = on }
+    }
+
     fun release() {
+        wide?.release(); wide = null
         equalizer?.release(); bass?.release()
         equalizer = null; bass = null
         a = -1; b = -1; sleepAt = 0; sleepMin = 0; sleepEnd = false
@@ -172,44 +183,6 @@ fun SoundDialog(p: Player, onClose: () -> Unit) {
             }
             SwitchLine("Ýumşak geçiş", smooth) {
                 smooth = !smooth; Sound.smooth = smooth; store.setFlag("nofade", !smooth)
-            }
-            Text("Ekwalaýzer", fontWeight = FontWeight.Bold)
-            Sound.equalizer?.let { e ->
-                redraw // üýtgände täzeden çyzýar
-                val (min, max) = e.bandLevelRange.let { it[0].toInt() to it[1].toInt() }
-                fun set(i: Int, level: Int) {
-                    e.setBandLevel(i.toShort(), level.toShort()); store.setLevel("eq$i", level); redraw++
-                }
-                fun target(i: Int, gains: List<Int>): Int {
-                    val hz = e.getCenterFreq(i.toShort()) / 1000
-                    val zone = when { hz < 150 -> 0; hz < 500 -> 1; hz < 2000 -> 2; hz < 6000 -> 3; else -> 4 }
-                    return (gains[zone] * 100).coerceIn(min, max)
-                }
-                val bands = 0 until e.numberOfBands.toInt()
-                Row(Modifier.horizontalScroll(rememberScrollState())) {
-                    presets.forEach { (name, gains) ->
-                        Choice(name, bands.all { e.getBandLevel(it.toShort()).toInt() == target(it, gains) }) {
-                            bands.forEach { set(it, target(it, gains)) }
-                        }
-                    }
-                }
-                for (i in bands) {
-                    val level = e.getBandLevel(i.toShort()).toInt()
-                    val name = "${e.getCenterFreq(i.toShort()) / 1000} Hz"
-                    Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                        Text(name); Text("%+.1f dB".format(level / 100f), color = muted())
-                    }
-                    SquareSlider(name, (level - min).toFloat() / (max - min)) {
-                        set(i, (min + it * (max - min)).toInt())
-                    }
-                }
-                TextButton({ bands.forEach { set(it, 0) }; setBass(0f) }) { Text("Nola getir") }
-            } ?: Text("Bu telefonda ekwalaýzer ýok", color = muted())
-            if (Sound.bass != null) {
-                Row(Modifier.fillMaxWidth(), Arrangement.SpaceBetween) {
-                    Text("Bas"); Text("${(bass * 100).toInt()}%", color = muted())
-                }
-                SquareSlider(tr("Bas"), bass) { setBass(it) }
             }
         }
     }
