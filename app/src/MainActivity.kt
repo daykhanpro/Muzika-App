@@ -56,6 +56,7 @@ class MainActivity : ComponentActivity() {
             var granted by remember { mutableStateOf(has()) }
             var songs by remember { mutableStateOf(emptyList<MediaItem>()) }
             var version by remember { mutableIntStateOf(0) }
+            var loaded by remember { mutableStateOf(false) }
             val ask = rememberLauncherForActivityResult(
                 androidx.activity.result.contract.ActivityResultContracts.RequestMultiplePermissions()
             ) { granted = has() }
@@ -68,25 +69,29 @@ class MainActivity : ComponentActivity() {
                 if (granted) {
                     songs = withContext(Dispatchers.IO) { loadSongs(this@MainActivity) }
                     Look.loading = false
+                    loaded = true
                 }
             }
-            // Soňky aýdymy we ýerini dikeltmek
-            LaunchedEffect(controller, songs) {
+            // Ilki öňki aýdym dikeldilýär, soň daşardan açylan faýl nobata goşulýar
+            LaunchedEffect(controller, songs, opened, granted, loaded) {
                 val c = controller ?: return@LaunchedEffect
-                if (c.mediaItemCount > 0) return@LaunchedEffect
-                val store = Store(this@MainActivity)
-                val list = sorted(visible(songs, store), store.sort)
-                val i = list.indexOfFirst { it.mediaId == store.lastId }
-                if (i >= 0) { c.setMediaItems(list, i, store.lastPos); c.prepare() }
-            }
-            LaunchedEffect(controller, opened) {
-                val c = controller ?: return@LaunchedEffect
+                if (granted && !loaded) return@LaunchedEffect
+                if (c.mediaItemCount == 0) {
+                    val store = Store(this@MainActivity)
+                    val list = sorted(visible(songs, store), store.sort)
+                    val i = list.indexOfFirst { it.mediaId == store.lastId }
+                    if (i >= 0) { c.setMediaItems(list, i, store.lastPos); c.prepare() }
+                }
                 val uri = opened ?: return@LaunchedEffect
-                c.setMediaItem(MediaItem.Builder().setMediaId(uri.toString())
-                    .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
-                    .setMediaMetadata(MediaMetadata.Builder().setTitle(uri.lastPathSegment)
-                        .setArtist("").build()).build())
-                c.prepare(); c.play()
+                val item = songs.find { it.requestMetadata.mediaUri == uri }
+                    ?: withContext(Dispatchers.IO) { openedItem(this@MainActivity, uri) }
+                var at = (0 until c.mediaItemCount)
+                    .firstOrNull { c.getMediaItemAt(it).mediaId == item.mediaId } ?: -1
+                if (at < 0) {
+                    at = if (c.mediaItemCount == 0) 0 else c.currentMediaItemIndex + 1
+                    c.addMediaItem(at, item)
+                }
+                c.seekTo(at, 0); c.prepare(); c.play()
                 opened = null
             }
             LaunchedEffect(Look.light) {
@@ -124,6 +129,32 @@ class MainActivity : ComponentActivity() {
         future?.let { MediaController.releaseFuture(it) }
         super.onStop()
     }
+}
+
+// Daşardan açylan faýlyň adyny tegden, bolmasa faýl adyndan alýar
+private fun openedItem(context: Context, uri: android.net.Uri): MediaItem {
+    var title: String? = null
+    var artist: String? = null
+    val meta = android.media.MediaMetadataRetriever()
+    try {
+        meta.setDataSource(context, uri)
+        title = meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_TITLE)
+        artist = meta.extractMetadata(android.media.MediaMetadataRetriever.METADATA_KEY_ARTIST)
+    } catch (e: Exception) {
+    } finally {
+        runCatching { meta.release() }
+    }
+    if (title.isNullOrBlank()) title = runCatching {
+        context.contentResolver.query(uri,
+            arrayOf(android.provider.OpenableColumns.DISPLAY_NAME), null, null, null
+        )?.use { if (it.moveToFirst()) it.getString(0)?.substringBeforeLast('.') else null }
+    }.getOrNull()
+    return MediaItem.Builder().setMediaId(uri.toString())
+        .setRequestMetadata(MediaItem.RequestMetadata.Builder().setMediaUri(uri).build())
+        .setMediaMetadata(MediaMetadata.Builder()
+            .setTitle(title?.takeIf { it.isNotBlank() } ?: "Näbelli")
+            .setArtist(artist ?: "Näbelli").build())
+        .build()
 }
 
 private fun loadSongs(context: Context): List<MediaItem> {
