@@ -28,7 +28,28 @@ class PlayerService : MediaSessionService() {
         fun remember() {
             player.currentMediaItem?.let { store.save(it.mediaId, player.currentPosition) }
         }
+        // Tizlik, garyşyk we gaýtalama sazlamalaryny dikeltmek
+        player.shuffleModeEnabled = store.flag("shuffle")
+        player.repeatMode = store.level("repeat")
+        store.level("speed").let { if (it > 0) player.setPlaybackSpeed(it / 100f) }
         player.addListener(object : Player.Listener {
+            override fun onShuffleModeEnabledChanged(shuffleModeEnabled: Boolean) {
+                store.setFlag("shuffle", shuffleModeEnabled)
+            }
+            override fun onRepeatModeChanged(repeatMode: Int) { store.setLevel("repeat", repeatMode) }
+            override fun onPlaybackParametersChanged(playbackParameters: PlaybackParameters) {
+                store.setLevel("speed", (playbackParameters.speed * 100).toInt())
+            }
+            override fun onTimelineChanged(timeline: Timeline, reason: Int) {
+                if (reason == Player.TIMELINE_CHANGE_REASON_PLAYLIST_CHANGED)
+                    store.queue = List(player.mediaItemCount) { player.getMediaItemAt(it).mediaId }
+            }
+            override fun onPlayWhenReadyChanged(playWhenReady: Boolean, reason: Int) {
+                if (reason == Player.PLAY_WHEN_READY_CHANGE_REASON_END_OF_MEDIA_ITEM) Sound.sleepEnd = false
+            }
+            override fun onPlaybackStateChanged(playbackState: Int) {
+                if (playbackState == Player.STATE_ENDED) Sound.sleepEnd = false
+            }
             override fun onMediaItemTransition(mediaItem: MediaItem?, reason: Int) {
                 Sound.a = -1; Sound.b = -1
                 remember()
@@ -54,6 +75,7 @@ class PlayerService : MediaSessionService() {
         val wrapped = FadePlayer(player)
         handler.post(object : Runnable {
             override fun run() {
+                player.pauseAtEndOfMediaItems = Sound.sleepEnd
                 wrapped.step()
                 handler.postDelayed(this, if (player.isPlaying) 50 else 300)
             }
