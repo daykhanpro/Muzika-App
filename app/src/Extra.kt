@@ -74,6 +74,16 @@ Pleýlist pozuldy|Плейлист удалён|Playlist deleted
 Pleýlist pozulsynmy?|Удалить плейлист?|Delete playlist?
 Bu at bilen pleýlist bar|Такой плейлист уже есть|This name already exists
 Hemmesi|Все|All
+Aýdymlara rugsat ber|Разрешить доступ|Allow access
+Aýdymlara rugsat gerek|Нужен доступ к музыке|Music access needed
+Telefondaky aýdymlary görkezmek üçin rugsat beriň|Разрешите доступ, чтобы видеть песни|Allow access to show your songs
+Telefonyň sazlamalaryny aç|Открыть настройки телефона|Open phone settings
+Başga söz bilen gözläň|Попробуйте другой запрос|Try another search
+Aýdymyň ⋮ menýusyndan halanlaryňa goşuň|Добавьте через меню ⋮ песни|Add from the song's ⋮ menu
+Aýdym diňläň, ol şu ýerde görner|Послушайте песню, и она появится здесь|Play a song and it will appear here
+«+ Täze pleýlist» düwmesine basyň|Нажмите «+ Новый плейлист»|Tap “+ New playlist”
+Aýdymyň ⋮ menýusyndan pleýliste goşuň|Добавьте в плейлист через меню ⋮|Add from the song's ⋮ menu
+Telefona MP3 goşuň ýa-da Sazlamalarda süzgüçleri barlaň|Добавьте MP3 или проверьте фильтры|Add MP3 files or check filters
 AMOLED gara tema|Чёрная тема AMOLED|AMOLED black
 Uly düwmeli režim|Крупные кнопки|Big buttons
 Statistika|Статистика|Statistics
