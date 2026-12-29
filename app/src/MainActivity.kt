@@ -49,6 +49,7 @@ class MainActivity : ComponentActivity() {
         fun has() = checkSelfPermission(audio) == PackageManager.PERMISSION_GRANTED
         Look.amoled = Store(this).flag("amoled")
         Look.big = Store(this).flag("big")
+        Look.style = Store(this).level("style")
         Look.lang = Store(this).level("lang")
         Look.theme = Store(this).theme
         val night = resources.configuration.uiMode and android.content.res.Configuration.UI_MODE_NIGHT_MASK ==
