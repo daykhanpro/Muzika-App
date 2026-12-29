@@ -41,6 +41,8 @@ class MainActivity : ComponentActivity() {
     }
 
     override fun onCreate(savedInstanceState: Bundle?) {
+        val start = if (Store(this).flag("light")) R.style.AppLight else R.style.AppDark
+        setTheme(start)
         super.onCreate(savedInstanceState)
         enableEdgeToEdge(SystemBarStyle.dark(0), SystemBarStyle.dark(0))
         val audio = if (Build.VERSION.SDK_INT >= 33) Manifest.permission.READ_MEDIA_AUDIO
@@ -97,16 +99,21 @@ class MainActivity : ComponentActivity() {
             LaunchedEffect(Look.light) {
                 val bar = if (Look.light) SystemBarStyle.light(0, 0) else SystemBarStyle.dark(0)
                 this@MainActivity.enableEdgeToEdge(bar, bar)
+                // Android 12+: indiki açylyşda hem şu tema ulanylýar
+                if (Build.VERSION.SDK_INT >= 31) splashScreen.setSplashScreenTheme(
+                    if (Look.light) R.style.AppLight else R.style.AppDark)
             }
             val colors = if (Look.light) lightColorScheme(
                 // Ak fonda açyk reňk görünmeýär, şonuň üçin garalýar
                 primary = androidx.compose.ui.graphics.lerp(Look.accent, Color.Black, 0.45f),
+                onSurfaceVariant = Color(0xFF55575E),
                 onPrimary = Color.White,
                 background = Color(0xFFF6F6F8), surface = Color.White,
                 surfaceVariant = Color(0xFFE7E8EC), outline = Color(0xFFDADBE0),
                 onBackground = Color(0xFF17181C), onSurface = Color(0xFF17181C)
             ) else darkColorScheme(
                 primary = Look.accent, onPrimary = Color(0xFF15161A),
+                onSurfaceVariant = Color(0xFFABACB2),
                 background = if (Look.amoled) Color.Black else Color(0xFF121212),
                 surface = if (Look.amoled) Color(0xFF0E0E0E) else Color(0xFF1C1C1C),
                 surfaceVariant = Color(0xFF26272D), outline = Color(0xFF2E2E2E),
