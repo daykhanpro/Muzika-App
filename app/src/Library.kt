@@ -8,6 +8,7 @@ import androidx.compose.foundation.layout.*
 import androidx.compose.foundation.lazy.LazyColumn
 import androidx.compose.foundation.lazy.items
 import androidx.compose.foundation.lazy.itemsIndexed
+import androidx.compose.foundation.shape.RoundedCornerShape
 import androidx.compose.foundation.text.BasicTextField
 import androidx.compose.material3.*
 import androidx.compose.runtime.*
@@ -18,6 +19,7 @@ import androidx.compose.ui.graphics.RectangleShape
 import androidx.compose.ui.graphics.SolidColor
 import androidx.compose.ui.platform.LocalContext
 import androidx.compose.ui.text.font.FontWeight
+import androidx.compose.ui.graphics.vector.ImageVector
 import androidx.compose.ui.unit.dp
 import androidx.compose.ui.unit.sp
 import androidx.media3.common.MediaItem
@@ -98,16 +100,30 @@ fun Library(
     Column(modifier) {
         Row(Modifier.fillMaxWidth().padding(16.dp), verticalAlignment = Alignment.CenterVertically) {
             Text("Kitaphana", Modifier.weight(1f), fontSize = 34.sp, fontWeight = FontWeight.Black)
-            TextButton({ settings = true }) { Text("Sazla") }
-            if (tab < 4) TextButton({ sort = (sort + 1) % 3; store.sort = sort }) { Text(sorts[sort]) }
+            Ic(Ikon.settings, "Sazla") { settings = true }
+            if (tab < 4) TextButton({ sort = (sort + 1) % 3; store.sort = sort }) {
+                Icon(Ikon.sort, null, Modifier.size(20.dp))
+                Spacer(Modifier.width(6.dp))
+                Text(sorts[sort])
+            }
         }
         BasicTextField(
             query, { query = it }, singleLine = true,
             textStyle = LocalTextStyle.current.copy(color = Color.White, fontSize = 16.sp),
             cursorBrush = SolidColor(accent),
             modifier = Modifier.fillMaxWidth().padding(horizontal = 16.dp)
-                .background(MaterialTheme.colorScheme.surface).padding(14.dp),
-            decorationBox = { if (query.isEmpty()) Text("Gözleg", color = Color.Gray); it() }
+                .background(MaterialTheme.colorScheme.surface, RoundedCornerShape(14.dp))
+                .padding(horizontal = 14.dp, vertical = 4.dp),
+            decorationBox = { field ->
+                Row(Modifier.height(44.dp), verticalAlignment = Alignment.CenterVertically) {
+                    Icon(Ikon.search, null, Modifier.size(20.dp), Color.Gray)
+                    Box(Modifier.weight(1f).padding(start = 10.dp)) {
+                        if (query.isEmpty()) Text("Gözleg", color = Color.Gray)
+                        field()
+                    }
+                    if (query.isNotEmpty()) Ic(Ikon.close, "Arassala") { query = "" }
+                }
+            }
         )
         Row(Modifier.horizontalScroll(rememberScrollState()).padding(horizontal = 8.dp)) {
             tabs.forEachIndexed { i, name ->
@@ -161,7 +177,9 @@ fun Library(
                         } else Text("${i + 1}", Modifier.width(48.dp).padding(start = 12.dp), Color.Gray)
                         Column(Modifier.weight(1f)) { Title(s) }
                         Text(time(s.mediaMetadata.durationMs ?: 0),
-                            Modifier.padding(horizontal = 12.dp), Color.Gray)
+                            Modifier.padding(start = 12.dp), Color.Gray)
+                        if (selected.isEmpty()) Ic(Ikon.more, "Menýu", Color.Gray) { menu = s }
+                        else Spacer(Modifier.width(12.dp))
                     }
                     HorizontalDivider(color = MaterialTheme.colorScheme.outline)
                 }
@@ -169,13 +187,16 @@ fun Library(
         }
         if (selected.isNotEmpty()) Row(Modifier.fillMaxWidth()
             .background(MaterialTheme.colorScheme.surface).horizontalScroll(rememberScrollState())) {
-            TextButton({ selected = emptySet() }) { Text("✕ ${selected.size}") }
-            TextButton({ picking = chosen() }) { Text("Pleýliste") }
-            TextButton({
+            TextButton({ selected = emptySet() }) {
+                Icon(Ikon.close, "Ýatyr")
+                Text(" ${selected.size}")
+            }
+            Ic(Ikon.playlist_add, "Pleýliste") { picking = chosen() }
+            Ic(Ikon.heart, "Halanlara") {
                 fav = fav + selected; store.favorites = fav; selected = emptySet()
-            }) { Text("Halanlara") }
-            TextButton({ share(context, chosen()) }) { Text("Paýlaş") }
-            TextButton({ delete(chosen()) }) { Text("Poz") }
+            }
+            Ic(Ikon.share, "Paýlaş") { share(context, chosen()) }
+            Ic(Ikon.delete, "Poz") { delete(chosen()) }
             if (tab == 6) group?.let { name ->
                 TextButton({
                     store.setPlaylist(name, store.playlist(name) - selected); selected = emptySet(); rev++
@@ -207,20 +228,36 @@ fun Library(
             confirmButton = { TextButton({ menu = null }) { Text("Ýap") } },
             text = {
                 Column {
-                    TextButton({ player?.let { enqueue(it, s, true) }; menu = null }) { Text("Indiki çal") }
-                    TextButton({ player?.let { enqueue(it, s, false) }; menu = null }) { Text("Nobata goş") }
-                    TextButton({
+                    MenuItem(Ikon.next, "Indiki çal") {
+                        player?.let { enqueue(it, s, true) }; menu = null
+                    }
+                    MenuItem(Ikon.queue, "Nobata goş") {
+                        player?.let { enqueue(it, s, false) }; menu = null
+                    }
+                    MenuItem(if (s.mediaId in fav) Ikon.heart_filled else Ikon.heart,
+                        if (s.mediaId in fav) "Halanlarymdan aýyr" else "Halanlaryma goş") {
                         fav = if (s.mediaId in fav) fav - s.mediaId else fav + s.mediaId
                         store.favorites = fav
                         menu = null
-                    }) { Text(if (s.mediaId in fav) "Halanlarymdan aýyr" else "Halanlaryma goş") }
-                    TextButton({ selected = selected + s.mediaId; menu = null }) { Text("Saýla") }
-                    TextButton({ picking = listOf(s); menu = null }) { Text("Pleýliste goş") }
-                    TextButton({ share(context, listOf(s)); menu = null }) { Text("Paýlaş") }
-                    TextButton({ setRingtone(context, s.requestMetadata.mediaUri!!); menu = null }) { Text("Jaň sazy et") }
-                    TextButton({ delete(listOf(s)); menu = null }) { Text("Telefondan poz") }
+                    }
+                    MenuItem(Ikon.music, "Saýla") { selected = selected + s.mediaId; menu = null }
+                    MenuItem(Ikon.playlist_add, "Pleýliste goş") { picking = listOf(s); menu = null }
+                    MenuItem(Ikon.share, "Paýlaş") { share(context, listOf(s)); menu = null }
+                    MenuItem(Ikon.ringtone, "Jaň sazy et") {
+                        setRingtone(context, s.requestMetadata.mediaUri!!); menu = null
+                    }
+                    MenuItem(Ikon.delete, "Telefondan poz") { delete(listOf(s)); menu = null }
                 }
             }
         )
+    }
+}
+
+@Composable
+private fun MenuItem(icon: ImageVector, text: String, onClick: () -> Unit) {
+    TextButton(onClick, Modifier.fillMaxWidth()) {
+        Icon(icon, null, Modifier.size(22.dp))
+        Spacer(Modifier.width(14.dp))
+        Text(text, Modifier.weight(1f))
     }
 }
