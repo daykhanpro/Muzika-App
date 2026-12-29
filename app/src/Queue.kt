@@ -22,7 +22,8 @@ import androidx.media3.common.Player
 @Composable
 fun Queue(p: Player, tick: Int, onClose: () -> Unit) {
     BackHandler(onBack = onClose)
-    val row = with(LocalDensity.current) { 64.dp.toPx() }
+    val height = rowHeight()
+    val row = with(LocalDensity.current) { height.toPx() }
     val list = List(p.mediaItemCount) { p.getMediaItemAt(it) }
     val state = rememberLazyListState(p.currentMediaItemIndex.coerceAtLeast(0))
     var dragged by remember { mutableStateOf<String?>(null) }
@@ -35,16 +36,19 @@ fun Queue(p: Player, tick: Int, onClose: () -> Unit) {
             }
             LazyColumn(state = state) {
                 items(list, key = { it.mediaId }) { s ->
-                    Row(Modifier.fillMaxWidth().height(64.dp).background(
+                    Row(Modifier.fillMaxWidth().height(height).background(
                         if (dragged == s.mediaId) MaterialTheme.colorScheme.primary.copy(alpha = 0.25f)
+                        else if (s.mediaId == p.currentMediaItem?.mediaId)
+                            MaterialTheme.colorScheme.primary.copy(alpha = 0.14f)
                         else Color.Transparent).clickable {
                         val i = indexOf(p, s.mediaId)
                         if (i >= 0) { p.seekTo(i, 0); p.play() }
                     }.padding(start = 16.dp), verticalAlignment = Alignment.CenterVertically) {
-                        Box(Modifier.size(8.dp).background(
-                            if (s.mediaId == p.currentMediaItem?.mediaId) MaterialTheme.colorScheme.primary
-                            else Color.Transparent))
-                        Column(Modifier.weight(1f).padding(start = 12.dp)) { Title(s) }
+                        val active = s.mediaId == p.currentMediaItem?.mediaId
+                        Box(Modifier.size(18.dp)) { if (active) Bars(p.isPlaying, Modifier) }
+                        Column(Modifier.weight(1f).padding(start = 12.dp)) {
+                            Title(s, color = if (active) MaterialTheme.colorScheme.primary else Color.Unspecified)
+                        }
                         val dragLabel = tr("Süýşürmek")
                         Text("≡", Modifier.pointerInput(s.mediaId) {
                             var moved = 0f
@@ -65,8 +69,8 @@ fun Queue(p: Player, tick: Int, onClose: () -> Unit) {
                                     moved -= step * row
                                 }
                             }
-                        }.semantics { contentDescription = dragLabel }.padding(horizontal = 12.dp, vertical = 20.dp), Color.Gray)
-                        Ic(Ikon.close, "Nobatdan aýyr", Color.Gray) {
+                        }.semantics { contentDescription = dragLabel }.padding(horizontal = 12.dp, vertical = 20.dp), muted())
+                        Ic(Ikon.close, "Nobatdan aýyr", muted()) {
                             val i = indexOf(p, s.mediaId)
                             if (i >= 0) p.removeMediaItem(i)
                         }
