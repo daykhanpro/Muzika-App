@@ -41,6 +41,7 @@ fun muted() = MaterialTheme.colorScheme.onSurfaceVariant
 object Look {
     var accent by mutableStateOf(Lime)
     var amoled by mutableStateOf(false)
+    var style by mutableIntStateOf(0)
     var big by mutableStateOf(false)
     var lang by mutableIntStateOf(0)
     var light by mutableStateOf(false)
